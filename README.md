@@ -26,21 +26,31 @@ Works on phones, tablets, PCs and Macs. Add it to your home screen to install it
 - **📅 Daily challenges and streaks**, plus a verse of the day
 - **⛪ Church hub:** the people you help start coming to Kingdom Church, and a hymn plays when you visit
 - **🎄 Christmas event** (December): a nativity in Bethlehem, the Star of Bethlehem, the *Follow the Star* mission with the three wise men, a city Christmas tree, carols on the radio and snow
-- **12 hidden scrolls**, each with a Bible verse (World English Bible, public domain)
+- **12 hidden scrolls**, each hidden in a hand-picked spot with a riddle clue in the **Scroll Journal**. When you get close, look for a faint sparkle.
+- **🌐 Online play with friends:** public cities or a private friends room code
+  - **SafeChat:** preset friendly phrases and emotes only. There's no typing, so no personal details or rude words.
+  - Online names are generated for you, never your real name.
+  - Other players are ghosts (no collisions, so no griefing).
+  - Mute, block and report tools, and automatic spam muting.
+- **Painted faces that blink**, smooth joints, layered hairstyles and clothing details
 - **Random good deeds:** help anyone with a bubble over their head to earn Grace
 - A car radio playing *Amazing Grace*, plus synthesised city sounds
 
 ## Controls
 | | Keyboard / mouse | Touch |
 |---|---|---|
-| Move / drive | WASD or arrows | Left thumb |
+| Move / drive | **Arrow keys** (↑ forward, ← → turn) or WASD | Left thumb |
 | Look around | Drag mouse · scroll to zoom | Right thumb |
 | Act / enter / exit car | E | Big round button |
 | Jump / brake | Space | JUMP / BRAKE |
 | Run | Shift | Push the stick all the way |
 | Map | M | Tap the radar |
+| Online menu · Quick chat | O · Y | ☰ → Play online · 💬 |
 | Rides · Radio station · Horn | T · R · H | 🚕 · Menu · 📯 |
 | Pause | Esc | ☰ |
+
+## Online play note
+Online play uses MQTT over secure WebSockets, through the free public EMQX broker with HiveMQ as a fallback. It's great for playing with friends. A public launch should move to a dedicated server such as Firebase so that reports can be reviewed.
 
 ## Tech
 HTML and JavaScript modules with [Three.js](https://threejs.org) (r170, vendored in `lib/`). There's no build step, so it runs on any static host, including GitHub Pages.

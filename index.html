@@ -184,6 +184,28 @@ input[type=range]{accent-color:#ffd46b;width:150px;height:32px}
 .dch.done u{background:#7bff8a}
 .streak{font:400 22px Anton,Impact,sans-serif;margin-bottom:10px;color:#ffb36b}
 body.cine #dailyPill,body.creating #dailyPill{opacity:0;pointer-events:none}
+
+#onlinePill{pointer-events:auto;cursor:pointer;color:#fff;font:800 13px Nunito,sans-serif;min-height:34px;border-color:#5ec8ff}
+#onlinePill b{color:#5ec8ff}
+#chatBtn{left:max(18px,env(safe-area-inset-left));bottom:max(150px,calc(env(safe-area-inset-bottom) + 150px));width:56px;height:56px;font-size:24px;border-color:#5ec8ff}
+body:not(.touch) #chatBtn{bottom:max(150px,env(safe-area-inset-bottom))}
+body:not(.touch) #chatBtn::after{content:"Y";position:absolute;right:-4px;bottom:-4px;font:800 11px Nunito;background:#5ec8ff;color:#06263a;border-radius:8px;padding:1px 5px}
+#chatlog{position:fixed;left:max(84px,calc(env(safe-area-inset-left) + 84px));bottom:max(150px,calc(env(safe-area-inset-bottom) + 150px));max-width:min(380px,60vw);font:700 13px/1.35 Nunito,sans-serif;pointer-events:none;text-shadow:0 1px 3px #000}
+#chatlog>div{background:rgba(8,12,8,.6);border-radius:10px;padding:4px 9px;margin-top:4px}
+#chatlog b{color:#5ec8ff}#chatlog b.me{color:#ffd46b}#chatlog .sys{color:#cfd8c4;font-style:italic}
+#quick{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:12;width:min(620px,94vw);background:linear-gradient(170deg,rgba(18,30,40,.95),rgba(8,14,20,.96));border:2px solid #5ec8ff;border-radius:18px;padding:12px}
+.qtabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.qtabs .chip{min-height:36px}
+.qph,.qem{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.qem{margin-top:8px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.qp{min-height:42px;border-radius:12px;border:1px solid rgba(94,200,255,.5);background:rgba(255,255,255,.06);color:#fff;font:800 14px Nunito,sans-serif;cursor:pointer;padding:4px 8px}
+.qp:active{background:rgba(94,200,255,.3)}.qp.em{border-color:rgba(255,212,107,.5)}
+.safe{text-align:left;background:rgba(94,200,255,.1);border:1px solid rgba(94,200,255,.4);border-radius:14px;padding:10px 14px;margin-bottom:10px;font-size:14px}
+.safe ul{margin:6px 0 0;padding-left:18px}.safe li{margin:3px 0}
+.pl{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px solid rgba(255,255,255,.08);text-align:left;flex-wrap:wrap}
+.pl span{display:flex;gap:4px}.pl .chip{min-height:34px;font-size:12px;min-width:0}
+#roomCode{width:96px;min-height:40px;border-radius:20px;border:2px solid rgba(255,212,107,.5);background:rgba(0,0,0,.35);color:#fff;font:800 16px Nunito;text-align:center;text-transform:uppercase;letter-spacing:.1em}
+.jv{margin:6px 0 0;font-size:14px;color:#e8eedf;font-style:italic;text-align:left}
+body.cine #chatBtn,body.cine #chatlog,body.cine #onlinePill,body.creating #chatBtn,body.creating #onlinePill{opacity:0;pointer-events:none}
 @media (prefers-reduced-motion:reduce){#banner,#toast,#versecard{transition:none}}
 </style>
 </head>
@@ -196,6 +218,7 @@ body.cine #dailyPill,body.creating #dailyPill{opacity:0;pointer-events:none}
 <div id="stats">
   <div class="pill g">✝ <span id="grace">0</span><small>Grace</small></div>
   <div class="pill s">Missions <b id="mdone">0/7</b> · Scrolls <b id="scr">0/12</b></div>
+  <button class="pill s hide" id="onlinePill">🌐 Offline</button>
   <button class="pill s" id="dailyPill">📅 Daily <b id="dcount">0/3</b> · 🔥 <b id="dstreak">0</b></button>
 </div>
 <div id="obj" class="pill hide"></div>
@@ -213,6 +236,9 @@ body.cine #dailyPill,body.creating #dailyPill{opacity:0;pointer-events:none}
 <button id="horn" class="cbtn hide" aria-label="Horn">📯</button>
 <button id="jump" class="cbtn hide">JUMP</button>
 <button id="rides" class="cbtn hide" aria-label="Good Neighbour Rides">🚕</button>
+<button id="chatBtn" class="cbtn hide" aria-label="Quick chat">💬</button>
+<div id="chatlog" class="hide"></div>
+<div id="quick" class="hide"></div>
 
 <div id="subtitle"></div>
 <div id="area"></div>

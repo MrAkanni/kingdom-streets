@@ -229,7 +229,8 @@ export function makeScroll() {
   const goldM = new THREE.MeshStandardMaterial({ color: '#d4a017', metalness: 0.8, roughness: 0.3, emissive: '#7a5500', emissiveIntensity: 0.5 });
   for (const x of [-0.5, 0.5]) { const e = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.3, 8), goldM); e.position.x = x; e.rotation.z = Math.PI / 2; g.add(e); }
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: '#ffd46b', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-  glow.scale.set(2.6, 2.6, 1); g.add(glow);
+  glow.scale.set(1.1, 1.1, 1); g.add(glow); g.userData.glow = glow;
+  g.scale.setScalar(0.7);
   return g;
 }
 let glowTex = null;

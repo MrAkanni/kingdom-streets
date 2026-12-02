@@ -4,6 +4,7 @@ import { WH, districtAt, DISTRICTS, DISTRICT_SUB } from './config.js';
 import { makeHuman, disposeHuman, SKIN_TONES, HAIR_COLS, CLOTH_COLS, HAIR_STYLES } from './human.js';
 import { STATIONS } from './music.js';
 import { buildChristmas, isChristmasSeason } from './season.js';
+import { Online, PHRASES, FLAT, EMOTES } from './online.js';
 import { T, MW, MH, SIZE, R, SW, GR, BL, TR, PZ, FN, MUD, WA, CENTERS, map, DOORS, signs as MAP_SIGNS, HUNGRY_POS, CURBS, SCROLL_POS, SCROLL_VERSES, clamp, lerp, dist, angDiff, pick, blocked, pedOK, tileAt, heightAt } from './config.js';
 import { makePerson, animatePerson, poseLying, makeCar, makeSheep, makePig, makeLabel, makeBubble, setBubble, makeBeam, makeArrow, makeScroll, glowTexture, SHIRTS, QUALITY } from './models.js';
 import { GTAOPass } from '../lib/jsm/postprocessing/GTAOPass.js';
@@ -62,7 +63,7 @@ const vfx = new FX(scene);
 const DEFAULT_LOOK = { body: 'm', skin: '#8d5524', hair: '#141010', hairStyle: 'short', outfit: 'tshirt', top: '#3a86ff', bottom: '#1d3557', shoes: '#f2f2f2', beard: false };
 const playerLook = () => Object.assign({}, DEFAULT_LOOK, S.look || {});
 const P = { x: 31.8 * T, z: 34.2 * T, y: 0, vy: 0, a: 0, car: null, speed: 0, model: makeHuman(playerLook()) };
-function rebuildPlayer() { const vis = P.model.visible; scene.remove(P.model); disposeHuman(P.model); P.model = makeHuman(playerLook()); P.model.visible = vis; scene.add(P.model); }
+function rebuildPlayer() { const vis = P.model.visible; scene.remove(P.model); disposeHuman(P.model); P.model = makeHuman(playerLook()); P.model.visible = vis; scene.add(P.model); if (window.__online) window.__online.lookDirty = true; }
 scene.add(P.model);
 const halo = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.7, 32), new THREE.MeshBasicMaterial({ color: '#ffd46b', transparent: true, opacity: 0.55, depthWrite: false }));
 halo.rotation.x = -Math.PI / 2; scene.add(halo);
@@ -154,7 +155,7 @@ const HUNGRY = HUNGRY_POS.map((p, i) => mkNPC('h' + i, '', p[0] * T, p[1] * T, {
 const PATIENTS = [[30, 57.6], [32.4, 58.6], [34.2, 57.6]].map((p, i) => mkNPC('pt' + i, '', p[0] * T, p[1] * T, { hidden: true, tag: false, a: -Math.PI / 2, look: { shirt: '#9ad1f0', pants: '#9ad1f0' } }));
 
 /* ---------------- scrolls ---------------- */
-const scrolls = SCROLL_POS.map((p, i) => { const m = makeScroll(); m.position.set(p.x, 1.2, p.z); m.visible = !scrollsGot.has(i); scene.add(m); return { ...p, i, m }; });
+const scrolls = SCROLL_POS.map((p, i) => { const m = makeScroll(); m.position.set(p.x, 0.35, p.z); m.rotation.set(0, Math.random() * 6, 0.25); m.visible = !scrollsGot.has(i); scene.add(m); return { ...p, i, m, sp: 0 }; });
 
 /* ---------------- markers ---------------- */
 const giverBeams = {};
@@ -443,6 +444,8 @@ addEventListener('keydown', e => {
   if (k === 'h') audio.horn();
   if (k === 'r') nextStation();
   if (k === 't') toggleRides();
+  if (k === 'y' && online.state === 'online') toggleQuick();
+  if (k === 'o') onlineMenu();
   if (k === 'c') cam.lastDrag = -99;
   if (k === ' ' && !P.car && P.y <= 0.001) P.vy = 5.2;
   if (k.startsWith('arrow') || k === ' ') e.preventDefault();
@@ -536,10 +539,17 @@ let lightT = 0, phase = '', crashCool = 0, needyT = 2, sheepHint = false, cand =
 function lightPhase(t) { t %= 26; return t < 10 ? 'ewG' : t < 12.5 ? 'ewY' : t < 13 ? 'allR' : t < 23 ? 'nsG' : t < 25.5 ? 'nsY' : 'allR'; }
 const goFor = (d, toC) => { const ax = d % 2 === 0 ? 'ew' : 'ns'; return phase === ax + 'G' || (phase === ax + 'Y' && toC < 7.5); };
 
+let kbMove = false;
 function updatePlayerFoot(dt, iv) {
   const mag = Math.min(1, Math.hypot(iv.x, iv.y));
   let sp = 0;
-  if (mag > 0.1) {
+  if (joy.id === null && mag > 0.1) {
+    // keyboard: arrow keys turn the character and walk forward/back; camera follows behind
+    kbMove = true; P.a += iv.x * 2.9 * dt;
+    const f = -iv.y;
+    if (Math.abs(f) > 0.1) { const dir = f > 0 ? 1 : -0.55; sp = (iv.run && f > 0 ? 7.6 : 4.3) * Math.abs(dir) * (has('joy') ? 1.2 : 1); moveEnt(P, Math.cos(P.a) * sp * dt * Math.sign(dir), Math.sin(P.a) * sp * dt * Math.sign(dir), 0.38); if (P.y === 0) { P.stepT = (P.stepT || 0) - dt * sp; if (P.stepT <= 0) { audio.step(); P.stepT = 1.6; } } }
+  } else if (mag > 0.1) {
+    kbMove = false;
     const fx = Math.cos(cam.yaw), fz = Math.sin(cam.yaw), rx = -fz, rz = fx;
     let mx = fx * -iv.y + rx * iv.x, mz = fz * -iv.y + rz * iv.x; const ml = Math.hypot(mx, mz) || 1; mx /= ml; mz /= ml;
     sp = (iv.run ? 7.6 : 4.3) * (joy.id !== null ? Math.max(0.45, mag) : 1) * (has('joy') ? 1.2 : 1);
@@ -744,7 +754,7 @@ function offer(m) {
 function updateScrolls(t) {
   for (const s of scrolls) {
     if (scrollsGot.has(s.i)) continue;
-    s.m.rotation.y = t * 1.6; s.m.position.y = 1.3 + Math.sin(t * 2 + s.i) * 0.25;
+    const dd = dist(s, P); s.m.userData.glow.material.opacity = dd < 14 ? (0.35 + Math.sin(t * 3 + s.i) * 0.25) * (1 - dd / 14) : 0; s.sp -= 1 / 60; if (dd < 16 && s.sp <= 0) { s.sp = 2.2; vfx.sparkle(s.x, 0.6, s.z, '#fff1c4', 4); }
     if (dist(s, P) < (P.car ? 4 : 2.2)) {
       scrollsGot.add(s.i); s.m.visible = false; audio.chime(); dailyEvent('scroll');
       const [v, r] = SCROLL_VERSES[s.i];
@@ -769,6 +779,7 @@ function update(dt, t) {
   saveT -= dt; if (saveT <= 0) { saveT = 10; saveGame(); }
   audio.radio(!!P.car, dt);
   audio.ambient(dt, night, !P.car);
+  emoteT -= dt; { const u = P.model.userData; u.wave = emoteT > 0 && myEmote === 'wave'; u.cheer = emoteT > 0 && myEmote === 'cheer'; u.pray = emoteT > 0 && myEmote === 'pray'; }
   const siren = P.car === ambCar && M && M.def.id === 'ambulance'; audio.siren(siren); if (ambCar.m.userData.bar) ambCar.m.userData.bar.emissiveIntensity = siren ? (Math.sin(performance.now() / 90) > 0 ? 3 : 0.2) : 0.6;
   updateDistrict();
   updateTut(dt);
@@ -777,9 +788,9 @@ let curDistrict = null, areaTimer = 0;
 function updateDistrict() { const d = districtAt(P.x, P.z); if (d !== curDistrict) { curDistrict = d; dailyEvent('district', 1, d); const el = $('area'); el.innerHTML = `<b>${d}</b><span>${DISTRICT_SUB[d] || ''}</span>`; el.classList.add('on'); clearTimeout(areaTimer); areaTimer = setTimeout(() => el.classList.remove('on'), 3500); } }
 let tutT = 0;
 const TUT = [
-  () => isTouch ? 'Drag your left thumb to walk. Your blue car ■ is parked just ahead.' : 'Use W A S D to walk. Your blue car ■ is parked just ahead.',
+  () => isTouch ? 'Drag your left thumb to walk. Your blue car ■ is parked just ahead.' : 'Use the ARROW KEYS to walk: ↑ forward, ← → turn. Your blue car ■ is parked just ahead.',
   () => isTouch ? 'Tap the big round button to get in.' : 'Press E to get in.',
-  () => isTouch ? 'Left thumb drives. Find a gold ⭐ beam to start a mission. Tap the radar for the map.' : 'W/S drive, A/D steer, Space brakes. Find a gold ⭐ beam. Press M for the map.',
+  () => isTouch ? 'Left thumb drives. Find a gold ⭐ beam to start a mission. Tap the radar for the map.' : '↑ ↓ drive, ← → steer, Space brakes. Find a gold ⭐ beam. Press M for the map.',
 ];
 function updateTut(dt) {
   if (S.tut >= 3) { hint(null); return; }
@@ -850,6 +861,7 @@ function syncVisuals(dt, t) {
 const camWant = new THREE.Vector3();
 function updateCamera(dt) {
   const tnow = performance.now() / 1000;
+  if (window.__camOverride) { const o = window.__camOverride(P); camera.position.set(o[0], o[1], o[2]); camera.lookAt(o[3], o[4], o[5]); return; }
   if (!playing) {
     const a = tnow * 0.045, cx = 140, cz = 128;
     camera.position.set(cx + Math.cos(a) * 165, 112 + Math.sin(tnow * 0.13) * 8, cz + Math.sin(a) * 165); camera.lookAt(cx, 0, cz);
@@ -875,6 +887,7 @@ function updateCamera(dt) {
   const now = performance.now() / 1000, sp = Math.abs(P.speed);
   if (now - cam.lastDrag > 1.6) {
     if (P.car && sp > 1.5) { const ha = P.speed >= 0 ? P.car.a : P.car.a; cam.yaw += angDiff(ha, cam.yaw) * Math.min(1, dt * 2.6); cam.pitch = lerp(cam.pitch, 0.26, dt * 1.5); }
+    else if (!P.car && kbMove && now - cam.lastDrag > 1.2) cam.yaw += angDiff(P.a, cam.yaw) * Math.min(1, dt * 4);
     else if (!P.car && sp > 0.5 && now - cam.lastDrag > 3) cam.yaw += angDiff(P.a, cam.yaw) * Math.min(1, dt * 0.8);
   }
   const want = (P.car ? 9.5 + Math.min(5, sp * 0.15) : 5.6) * cam.zoom;
@@ -945,7 +958,7 @@ function drawRadar(ob) {
   };
   const blip = (p, col, r, edge, shape) => { const q = toR(p, edge); if (!q) return; rctx.fillStyle = '#000'; rctx.beginPath(); rctx.arc(q[0], q[1], r + 1.6, 0, 7); rctx.fill(); rctx.fillStyle = col; rctx.beginPath(); if (shape === 'sq') rctx.rect(q[0] - r, q[1] - r, r * 2, r * 2); else rctx.arc(q[0], q[1], r, 0, 7); rctx.fill(); };
   for (const p of peds) if (p.needy) blip(p, '#ff9f43', 2.6, false);
-  if (has('faith')) for (const sc of scrolls) if (!scrollsGot.has(sc.i)) blip(sc, '#fff1c4', 3, false);
+  if (has('faith')) { const near = scrolls.find(sc => !scrollsGot.has(sc.i) && dist(sc, P) < 45); if (near) { const k = 0.5 + Math.sin(performance.now() / 250) * 0.5; rctx.strokeStyle = `rgba(255,241,196,${0.3 + k * 0.6})`; rctx.lineWidth = 6; rctx.beginPath(); rctx.arc(radar.width / 2, radar.height / 2, radar.width / 2 - 8, 0, 7); rctx.stroke(); } }
   if (XMAS && XM) blip(XM.stable, '#fff6d8', 3.5, true);
   if (!M) for (const m of MISSIONS) if (!done.has(m.id)) blip(NPC[m.giver], '#ffd46b', 5, true);
   if (!P.car) { blip(myCar, '#3a86ff', 3.6, true, 'sq'); }
@@ -981,8 +994,8 @@ function title() {
   const prog = done.size || S.grace;
   modal(`<div class="logo">KINGDOM<br>STREETS</div><p class="sub">An open-world city where every mission is an act of kindness.</p>
   <ul class="how"><li>⭐ Walk or drive into a <b>gold beam</b> to start a story mission (${MISSIONS.length} to complete) across 9 Bible-city districts</li><li>🙏 Help people with a <b>bubble</b> over their head</li><li>📜 Find 12 <b>hidden scrolls</b> around the city</li><li>🚗 Your <b>blue car</b> is parked outside Kingdom Church. Press 🚕 inside it for Good Neighbour Rides</li>
-  ${isTouch ? '<li>👆 Left thumb: move/drive · Right thumb: look around · Big button: act</li>' : '<li>⌨️ WASD move/drive · Mouse drag look · E act · Space jump/brake · Shift run · T rides · R radio · H horn · Esc menu</li>'}</ul>`,
-    [{ label: prog ? 'Continue' : 'Play', fn: () => { playing = true; audio.init(); document.body.classList.add('playing'); if (!S.look) setTimeout(() => openCreator(true), 1900); } }, ...(prog ? [{ label: 'New game', ghost: true, keep: true, fn: confirmNew }] : [])], { cls: 'title' });
+  ${isTouch ? '<li>👆 Left thumb: move/drive · Right thumb: look around · Big button: act</li>' : '<li>⌨️ <b>Arrow keys</b> move &amp; drive (WASD also works) · E act · Space jump/brake · Shift run · M map · T rides · R radio · H horn · Esc menu · drag the mouse to look around</li>'}</ul>`,
+    [{ label: prog ? 'Continue' : 'Play', fn: () => { playing = true; audio.init(); document.body.classList.add('playing'); try { cv.tabIndex = 0; cv.focus({ preventScroll: true }); } catch (e) { } if (!S.look) setTimeout(() => openCreator(true), 1900); } }, ...(prog ? [{ label: 'New game', ghost: true, keep: true, fn: confirmNew }] : [])], { cls: 'title' });
 }
 function confirmNew() { modal('<h2>Start a new game?</h2><p>Your Grace, missions and scrolls will be reset.</p>', [{ label: 'Yes, start over', fn: () => { store.set('ks-save', null); location.reload(); } }, { label: 'Cancel', ghost: true, keep: true, fn: () => playing ? pauseMenu() : title() }]); }
 let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
@@ -1000,7 +1013,7 @@ function pauseMenu() {
     <div class="row"><span>Music on foot</span><div><button class="chip${settings.footMusic ? ' on' : ''}" id="footT">${settings.footMusic ? 'on' : 'off'}</button></div></div>
     <div class="row"><span>Car radio</span><div>${STATIONS.map(st => `<button class="chip${audio.station === st.id ? ' on' : ''}" data-st="${st.id}">${st.id === 'off' ? 'Off' : st.name}</button>`).join('')}</div></div>
     <p class="small">${installEvt ? '<button class="chip on" id="inst">Install as app</button>' : ios ? 'To install: tap Share, then “Add to Home Screen”.' : 'Tip: use your browser’s “Install app” option to add Kingdom Streets to your home screen.'}</p>`,
-    [{ label: 'Resume' }, { label: '🍇 Fruit of the Spirit', ghost: true, keep: true, fn: fruitMenu }, { label: '📅 Daily', ghost: true, keep: true, fn: dailyMenu }, { label: '👤 Edit character', ghost: true, keep: true, fn: () => { closeModal(); openCreator(false); } }, { label: 'New game', ghost: true, keep: true, fn: confirmNew }], { cls: 'menu' });
+    [{ label: 'Resume' }, { label: '🍇 Fruit of the Spirit', ghost: true, keep: true, fn: fruitMenu }, { label: '📅 Daily', ghost: true, keep: true, fn: dailyMenu }, { label: '📜 Scroll journal', ghost: true, keep: true, fn: journalMenu }, { label: '🌐 Play online', ghost: true, keep: true, fn: onlineMenu }, { label: '👤 Edit character', ghost: true, keep: true, fn: () => { closeModal(); openCreator(false); } }, { label: 'New game', ghost: true, keep: true, fn: confirmNew }], { cls: 'menu' });
   const card = $('card');
   card.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { if (settings.quality === b.dataset.q) return; settings.quality = b.dataset.q; store.set('ks-settings', settings); saveGame(); location.reload(); });
   card.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { settings.time = b.dataset.t; store.set('ks-settings', settings); if (settings.time === 'day') hour = 11; if (settings.time === 'night') hour = 22; pauseMenu(); });
@@ -1040,6 +1053,73 @@ function renderCreator() {
 function closeCreator() { creating = false; paused = false; document.body.classList.remove('creating'); $('creator').classList.add('hide'); if (!S.look) S.look = playerLook(); saveGame(); cam.lastDrag = -99; cam.yaw = P.a + Math.PI; if (creatorFirst) say('', `Welcome to Kingdom Streets${S.name ? ', ' + S.name : ''}! Your blue car is parked just ahead.`, 4500); }
 document.addEventListener('visibilitychange', () => { if (document.hidden && playing && !paused) pauseMenu(); });
 
+/* ---------------- online play: SafeChat + moderation ---------------- */
+const online = new Online({ scene, store }); window.__online = online;
+let emoteT = 0, myEmote = null, quickCat = 0;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+online.onStatus = (st, msg) => { renderOnlineHud(); if (msg) toast('🌐 ' + msg, 4000); if (!$('modal').classList.contains('hide') && $('card').classList.contains('online')) onlineMenu(); };
+online.onPlayers = () => { renderOnlineHud(); if (!$('modal').classList.contains('hide') && $('card').classList.contains('online')) onlineMenu(); };
+online.onLog = () => renderChatLog();
+function renderOnlineHud() {
+  const on = online.state === 'online';
+  $('onlinePill').classList.toggle('hide', online.state === 'off');
+  $('onlinePill').innerHTML = on ? `🌐 ${esc(online.roomLabel())} · <b>${online.players.size + 1}</b> here` : online.state === 'connecting' ? '🌐 Connecting…' : '🌐 Offline';
+  $('chatBtn').classList.toggle('hide', !on); if (!on) $('quick').classList.add('hide');
+}
+function renderChatLog() {
+  const now = performance.now(), el = $('chatlog');
+  const rows = online.log.filter(m => now - m.t < 20000).slice(-5);
+  el.innerHTML = rows.map(m => m.sys ? `<div class="sys">${esc(m.text)}</div>` : `<div><b class="${m.mine ? 'me' : ''}">${esc(m.who)}:</b> ${esc(m.text)}</div>`).join('');
+  el.classList.toggle('hide', !rows.length);
+}
+setInterval(renderChatLog, 2000);
+function toggleQuick(force) {
+  const q = $('quick'), show = force !== undefined ? force : q.classList.contains('hide');
+  q.classList.toggle('hide', !show); if (show) renderQuick();
+}
+function renderQuick() {
+  const q = $('quick');
+  q.innerHTML = `<div class="qtabs">${PHRASES.map((c, i) => `<button class="chip${i === quickCat ? ' on' : ''}" data-qc="${i}">${c.cat}</button>`).join('')}<button class="chip" data-qx="1" aria-label="Close">✕</button></div>
+  <div class="qph">${PHRASES[quickCat].list.map(t => `<button class="qp" data-qp="${FLAT.indexOf(t)}">${esc(t)}</button>`).join('')}</div>
+  <div class="qem">${EMOTES.map(e => `<button class="qp em" data-qe="${e.id}">${e.e} ${e.n}</button>`).join('')}</div>`;
+  q.querySelectorAll('[data-qc]').forEach(b => b.onclick = () => { quickCat = +b.dataset.qc; renderQuick(); });
+  q.querySelector('[data-qx]').onclick = () => toggleQuick(false);
+  q.querySelectorAll('[data-qp]').forEach(b => b.onclick = () => { if (online.chat(+b.dataset.qp)) { sayMine(FLAT[+b.dataset.qp]); toggleQuick(false); } });
+  q.querySelectorAll('[data-qe]').forEach(b => b.onclick = () => { doEmote(b.dataset.qe); toggleQuick(false); });
+}
+let myBubble = null, myBubbleT = 0;
+function sayMine(text) { if (myBubble) P.model.remove(myBubble); myBubble = makeLabel(text, 0.5, { bg: 'rgba(255,255,255,.95)', fg: '#1b1b1b' }); myBubble.position.y = 2.9; P.model.add(myBubble); clearTimeout(myBubbleT); myBubbleT = setTimeout(() => { if (myBubble) { P.model.remove(myBubble); myBubble = null; } }, 5000); }
+function doEmote(id) { myEmote = id; emoteT = 3; if (id === 'jump' && !P.car && P.y <= 0.001) P.vy = 5.2; online.emote(id); }
+$('chatBtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); toggleQuick(); });
+$('onlinePill').addEventListener('click', () => onlineMenu());
+function onlineMenu() {
+  if (!playing) return;
+  const st = online.state, on = st === 'online';
+  const plist = [...online.players.values()].map(p => { const nm = esc(nameOf(p)), m = online.muted.has(p.id); return `<div class="pl"><b>🌐 ${nm}</b><span><button class="chip" data-mu="${p.id}">${m ? 'Unmute' : 'Mute'}</button><button class="chip" data-bl="${p.id}">Block</button><button class="chip" data-rp="${p.id}">Report</button></span></div>`; }).join('') || '<p class="small">No one else is here yet. Share your friends room code so friends can join you.</p>';
+  modal(`<h2>Play Online</h2>
+  <div class="safe"><b>🛡️ Safe for all ages</b><ul><li>Chat uses <b>preset friendly phrases only</b>. There is no typing, so nobody can share rude words or personal details.</li><li>Online names are made up for you, never your real name.</li><li>Other players are <b>ghosts</b>: they can’t crash into you or block you.</li><li>You can mute, block or report anyone. Spammers are muted automatically.</li></ul></div>
+  <div class="row"><span>Your online name</span><div><b style="color:#ffd46b">${esc(online.displayName)}</b><button class="chip" id="reroll">🎲 New</button></div></div>
+  <div class="row"><span>Status</span><div>${on ? `✅ ${esc(online.roomLabel())}` : st === 'connecting' ? '⏳ Connecting…' : st === 'error' ? '⚠️ Not connected' : 'Offline'}</div></div>
+  ${on ? `<div class="row"><span>Chat bubbles</span><div><button class="chip${online.bubbles ? ' on' : ''}" id="bubT">${online.bubbles ? 'on' : 'off'}</button></div></div><div class="kicker" style="margin-top:10px">Players here</div>${plist}` : `
+  <div class="kicker" style="margin-top:10px">Public cities</div><div class="btns" style="margin-bottom:8px">${[1, 2, 3].map(n => `<button class="chip" data-room="CITY${n}">City ${n}</button>`).join('')}</div>
+  <div class="kicker">Friends room</div><div class="btns"><button class="chip" id="mkRoom">✨ Create room</button><input id="roomCode" maxlength="6" placeholder="CODE" aria-label="Friends room code" autocomplete="off"><button class="chip" id="joinRoom">Join</button></div>`}`,
+    [on ? { label: 'Leave online', ghost: true, keep: true, fn: () => { online.disconnect(); onlineMenu(); } } : null, { label: 'Close' }].filter(Boolean), { cls: 'menu online' });
+  const c = $('card');
+  $('reroll').onclick = () => { online.reroll(); onlineMenu(); };
+  c.querySelectorAll('[data-room]').forEach(b => b.onclick = () => online.connect(b.dataset.room, playerLook));
+  const mk = $('mkRoom'); if (mk) mk.onclick = () => { const code = Array.from({ length: 5 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join(''); online.connect(code, playerLook); toast(`Friends room ${code} created. Tell your friends the code!`, 6000); };
+  const jr = $('joinRoom'); if (jr) jr.onclick = () => { const v = $('roomCode').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (v.length >= 4) online.connect(v, playerLook); else toast('Enter the 4–6 letter room code.'); };
+  const bt = $('bubT'); if (bt) bt.onclick = () => { online.bubbles = !online.bubbles; online.save(); onlineMenu(); };
+  c.querySelectorAll('[data-mu]').forEach(b => b.onclick = () => online.mute(b.dataset.mu, !online.muted.has(b.dataset.mu)));
+  c.querySelectorAll('[data-bl]').forEach(b => b.onclick = () => { online.block(b.dataset.bl); toast('Player blocked. You won’t see them again.'); });
+  c.querySelectorAll('[data-rp]').forEach(b => b.onclick = () => reportMenu(b.dataset.rp));
+}
+const nameOf = p => { const ADJ_FALLBACK = ''; return p && p.name ? (window.__nameStr ? window.__nameStr(p.name) : '') : ADJ_FALLBACK; };
+function reportMenu(pid) {
+  modal(`<h2>Report player</h2><p>Why are you reporting this player? They will also be blocked for you.</p><div class="btns" style="flex-direction:column">${['Spamming', 'Being unkind', 'Griefing / following me', 'Something else'].map(r => `<button class="chip" data-why="${r}">${r}</button>`).join('')}</div>`, [{ label: 'Cancel', ghost: true, keep: true, fn: onlineMenu }], { cls: 'menu online' });
+  $('card').querySelectorAll('[data-why]').forEach(b => b.onclick = () => { online.report(pid, b.dataset.why); onlineMenu(); });
+}
+
 /* ---------------- penalties & Fruit of the Spirit ---------------- */
 function penalty(n) { if (has('gentleness')) return ''; S.grace = Math.max(0, S.grace - n); return ` −${n} Grace.`; }
 const FRUITS = [
@@ -1049,7 +1129,7 @@ const FRUITS = [
   { id: 'patience', name: 'Patience', e: '⏳', cost: 75, d: '30% more time on timed missions and emergencies.' },
   { id: 'kindness', name: 'Kindness', e: '🤝', cost: 90, d: 'More people around the city ask for your help.' },
   { id: 'goodness', name: 'Goodness', e: '🌟', cost: 110, d: 'Good Neighbour Rides earn double Grace.' },
-  { id: 'faith', name: 'Faithfulness', e: '📜', cost: 130, d: 'Hidden scrolls appear on your radar.' },
+  { id: 'faith', name: 'Faithfulness', e: '📜', cost: 130, d: 'Sense hidden scrolls: your radar glows when one is within 45 m.' },
   { id: 'gentleness', name: 'Gentleness', e: '🌿', cost: 150, d: 'Never lose Grace for bumps and near-misses.' },
   { id: 'self', name: 'Self-control', e: '🎯', cost: 175, d: 'Sharper steering, stronger brakes and a higher top speed.' },
 ];
@@ -1061,6 +1141,10 @@ function fruitMenu() {
   $('card').querySelectorAll('[data-f]').forEach(b => b.onclick = () => { const f = FRUITS.find(x => x.id === b.dataset.f); if (S.grace < f.cost || has(f.id)) return; S.grace -= f.cost; S.fruits.push(f.id); saveGame(); audio.passed(); fruitMenu(); });
 }
 
+function journalMenu() {
+  const rows = SCROLL_POS.map((p, i) => scrollsGot.has(i) ? `<div class="dch done"><div><b>✅ Scroll ${i + 1}</b><span>${SCROLL_VERSES[i][1]}</span></div><p class="jv">“${SCROLL_VERSES[i][0]}”</p></div>` : `<div class="dch"><div><b>📜 Scroll ${i + 1}</b><span>Not found</span></div><p class="jv">${p.clue}</p></div>`).join('');
+  modal(`<h2>Scroll Journal</h2><p class="small">Twelve scrolls are hidden around the city. Each clue points to a hiding place. When you’re close, look for a faint sparkle. Found ${scrollsGot.size}/12.</p>${rows}`, [{ label: 'Back to menu', ghost: true, keep: true, fn: pauseMenu }, { label: 'Close' }], { cls: 'menu' });
+}
 /* ---------------- daily challenges ---------------- */
 const DAILY_POOL = [
   { id: 'help', t: 'Help 4 people with a bubble', g: 4, ev: 'deed' }, { id: 'emerg', t: 'Respond to 2 street emergencies', g: 2, ev: 'emergency' },
@@ -1199,6 +1283,7 @@ function frame(now) {
   if (Wd.water) Wd.water.material.color.setHSL(0.57, 0.5, 0.42 + Math.sin(t) * 0.02);
   vfx.update(dt);
   if (XM) XM.update(dt, t, camera.position, settings.snow && XMAS);
+  online.update(dt, { x: P.x, z: P.z, y: P.y, a: P.a, sp: P.speed, car: P.car ? { t: P.car.type || 'sedan', c: P.car.col || '#1f6feb' } : 0 });
   if (composer) { bloom.strength = 0.22 + night * 0.6; composer.render(); } else renderer.render(scene, camera);
   drawRadar(ob); hud(ob); if (bigOpen) drawBig(ob);
   adapt(dt);

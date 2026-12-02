@@ -151,16 +151,26 @@ export const SCROLL_VERSES = [
   ['Be strong and courageous.', 'Joshua 1:9'],
   ['God is love.', '1 John 4:8'],
 ];
-export const SCROLL_POS = [];
-{
-  const used = new Set();
-  let guard = 0;
-  while (SCROLL_POS.length < SCROLL_VERSES.length && guard++ < 5000) {
-    const bx = Math.floor(rnd() * NB), by = Math.floor(rnd() * NB);
-    if (used.has(bx + ',' + by)) continue;
-    const ox = 2 + 12 * bx, oy = 2 + 12 * by;
-    const tx = ox + 1 + Math.floor(rnd() * 8), ty = oy + 1 + Math.floor(rnd() * 8);
-    const t = getT(tx, ty);
-    if (t === PZ || t === GR) { used.add(bx + ',' + by); SCROLL_POS.push({ x: (tx + 0.5) * T, z: (ty + 0.5) * T }); }
+// hand-placed hidden scrolls, each with a riddle clue (index matches SCROLL_VERSES)
+const SCROLL_SPOTS = [
+  [27, 27, 'Behind the house of prayer, where the coloured windows catch the morning light.'],
+  [69, 4, 'Ninety-nine are safe in the fold. Look behind the hay where the shepherd rests.'],
+  [52, 4, 'Gleaners know the far corner of Boaz’s field, where the barley grows thickest.'],
+  [69, 40, 'In the far country, where a hungry son once envied the pigs.'],
+  [57, 57, 'Where the Jordan’s water sparkles, between the trees on the river’s far side.'],
+  [34, 51, 'Behind the place of healing, in the quiet garden where nurses take their tea.'],
+  [3, 63, 'A widow’s garden in Bethany, round the side of her little house.'],
+  [10, 3, 'Where a father watches the road, search the garden behind his house.'],
+  [15, 39, 'In the grove where a short man once climbed a tree, look in the shady corner.'],
+  [70, 63, 'Weary travellers rest here. Look behind the inn, by the back wall.'],
+  [51, 15, 'Lessons are learned here. Find the corner behind the school.'],
+  [34, 3, 'Fresh bread every morning, but the treasure is out the back of the bakery.'],
+];
+const okHide = t => t === GR || t === PZ || t === MUD || t === 9;
+export const SCROLL_POS = SCROLL_SPOTS.map(([tx, ty, clue]) => {
+  for (let r = 0; r <= 3; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+    const x = tx + dx, y = ty + dy; if (okHide(getT(x, y))) return { x: (x + 0.5) * T, z: (y + 0.5) * T, clue };
   }
-}
+  return { x: (tx + 0.5) * T, z: (ty + 0.5) * T, clue };
+});
