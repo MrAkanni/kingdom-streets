@@ -4,7 +4,7 @@ export const NB = 6;                // blocks per side
 export const MW = 2 + 12 * NB;      // tiles per side (74)
 export const MH = MW;
 export const SIZE = MW * T;         // world size in metres
-export const R = 0, SW = 1, GR = 2, BL = 3, TR = 4, PZ = 5, FN = 6, MUD = 7, WA = 8;
+export const R = 0, SW = 1, GR = 2, BL = 3, TR = 4, PZ = 5, FN = 6, MUD = 7, WA = 8, WH = 9;
 export const ROADS = []; for (let i = 0; i <= NB; i++) ROADS.push(i * 12);
 export const CENTERS = ROADS.map(r => (r + 1) * T);   // road band centre lines (metres)
 export const roadIdx = i => i % 12 < 2;
@@ -34,6 +34,7 @@ export const getT = (x, y) => (x < 0 || y < 0 || x >= MW || y >= MH) ? -1 : map[
 const LAND = {
   '0,0': { k: 'land', id: 'father', name: "Father's House", col: '#c99566', style: 'house', door: 'father' },
   '2,0': { k: 'land', id: 'bakery', name: 'Bakery', col: '#e2b07a', style: 'shop', door: 'bakery' },
+  '4,0': { k: 'wheat', id: 'boaz', name: "Boaz's Barley Field" },
   '5,0': { k: 'pen', id: 'field', name: "Shepherd's Field", animal: 'sheep' },
   '4,1': { k: 'land', id: 'school', name: 'Grace Academy', col: '#b8533f', style: 'school', door: 'school' },
   '2,2': { k: 'land', id: 'church', name: 'Grace Church', col: '#f1ebdc', style: 'church', door: 'church' },
@@ -81,6 +82,10 @@ for (let by = 0; by < NB; by++) for (let bx = 0; bx < NB; bx++) {
       if (L.pond && x >= 3 && x <= 6 && y >= 3 && y <= 6) continue;
       if (rnd() < 0.3) setT(ox + x, oy + y, TR);
     }
+    if (L.id === 'olive') setT(ox + 2, oy + 2, TR);
+    signs.push({ x: (ox + 5) * T, z: (oy + 0.5) * T, text: L.name });
+  } else if (L.k === 'wheat') {
+    fill(1, 1, 8, 8, WH);
     signs.push({ x: (ox + 5) * T, z: (oy + 0.5) * T, text: L.name });
   } else if (L.k === 'pen') {
     fill(1, 1, 8, 8, L.mud ? MUD : GR);
@@ -91,6 +96,9 @@ for (let by = 0; by < NB; by++) for (let bx = 0; bx < NB; bx++) {
   }
 }
 signs.push({ x: 2.5 * T, z: 41.2 * T, text: 'Jericho Road' });
+export const DISTRICTS = [['Nazareth', 'Cana', 'Bethlehem'], ['Jericho', 'Jerusalem', 'Samaria'], ['Bethany', 'Capernaum', 'Emmaus']];
+export const DISTRICT_SUB = { Jerusalem: 'City of Peace', Bethlehem: 'City of David', Nazareth: 'Hometown of Jesus', Jericho: 'City of Palms', Bethany: 'Home of Mary & Martha', Capernaum: 'Town of Healing', Cana: 'Where water became wine', Samaria: 'The far country', Emmaus: 'The road of hope' };
+export function districtAt(x, z) { const bx = Math.max(0, Math.min(NB - 1, Math.floor((x / T - 2) / 12))), by = Math.max(0, Math.min(NB - 1, Math.floor((z / T - 2) / 12))); return DISTRICTS[Math.floor(by / 2)][Math.floor(bx / 2)]; }
 
 // spots that must stay walkable (mission NPCs)
 export const HUNGRY_POS = [[39.5, 27.5], [46.5, 28.5], [40.5, 33.5], [45.5, 33.5], [35.5, 30.5], [42.5, 23.5]];
@@ -114,6 +122,7 @@ export function pedOK(x, z, kind) {
     const t = tileAt(x + ax, z + az);
     if (solidT(t) || t === R) return false;
     if (kind !== 'ped' && (t === SW || t === PZ)) return false;
+    if (t === WH) return false;
   }
   return !blocked(x, z, 0.4);
 }

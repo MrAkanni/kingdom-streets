@@ -1,6 +1,7 @@
 // Kingdom Streets — synthesised audio (no files needed)
+import { Music } from './music.js';
 export class Audio {
-  constructor() { this.ctx = null; this.muted = false; this.radioOn = true; this.engineOn = false; this.radioT = 0; this.noteI = 0; }
+  constructor() { this.ctx = null; this.muted = false; this.radioOn = true; this.station = 'fm'; this.footMusic = true; this.musicVol = 0.5; this.engineOn = false; this.radioT = 0; this.noteI = 0; }
   init() {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
     try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
@@ -23,6 +24,7 @@ export class Audio {
     this.screechG = loop('bandpass', 1800, 6);
     this.humG = loop('lowpass', 260, 0.7);
     this.ambT = 0;
+    this.music = new Music(c, this.master, buf); this.music.setVolume(this.musicVol);
   }
   noise(dur, freq, vol, type = 'bandpass', when = 0) {
     if (!this.ctx) return;
@@ -67,24 +69,16 @@ export class Audio {
   fail() { [392, 330, 262].forEach((f, i) => this.tone(f, 0.45, 'triangle', 0.18, i * 0.18)); }
   passed() { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => this.tone(f, i === 5 ? 1.2 : 0.35, 'triangle', 0.22, i * 0.14)); [262, 330, 392].forEach(f => this.tone(f, 1.8, 'sine', 0.12, 0.7)); }
   bump() { this.tone(90, 0.25, 'sawtooth', 0.25); }
-  // "Amazing Grace" (New Britain, public domain) on the car radio
-  radio(inCar, dt) {
+  siren(on) {
     if (!this.ctx) return;
-    const on = inCar && this.radioOn;
-    this.radioGain.gain.setTargetAtTime(on ? 0.5 : 0, this.ctx.currentTime, 0.3);
-    if (!on) return;
-    this.radioT -= dt;
-    if (this.radioT > 0) return;
-    const N = { D4: 293.7, E4: 329.6, G4: 392, A4: 440, B4: 493.9, D5: 587.3, E5: 659.3, G3: 196, C4: 261.6, D3: 146.8 };
-    const song = [['D4', 1], ['G4', 2], ['B4', .5], ['G4', .5], ['B4', 2], ['A4', 1], ['G4', 2], ['E4', 1], ['D4', 2], ['D4', 1], ['G4', 2], ['B4', .5], ['G4', .5], ['B4', 2], ['A4', 1], ['D5', 3], ['-', 2],
-      ['B4', 1], ['D5', 1.5], ['B4', .5], ['D5', .5], ['B4', .5], ['G4', 2], ['D4', 1], ['E4', 1.5], ['G4', .5], ['G4', .5], ['E4', .5], ['D4', 2], ['D4', 1], ['G4', 2], ['B4', .5], ['G4', .5], ['B4', 2], ['A4', 1], ['G4', 3], ['-', 3]];
-    const beat = 0.5;
-    const [n, d] = song[this.noteI % song.length]; this.noteI++;
-    if (n !== '-') {
-      this.tone(N[n], d * beat * 1.1, 'triangle', 0.14, 0, this.radioGain);
-      this.tone(N[n] * 2, d * beat * 0.6, 'sine', 0.03, 0, this.radioGain);
-      if (d >= 2) this.tone(n === 'D5' || n === 'A4' ? N.D3 : N.G3, d * beat, 'sine', 0.1, 0, this.radioGain);
-    }
-    this.radioT = d * beat;
+    if (!this.sirenO) { const c = this.ctx; this.sirenO = c.createOscillator(); this.sirenO.type = 'square'; this.sirenG = c.createGain(); this.sirenG.gain.value = 0; const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1800; this.sirenO.connect(f); f.connect(this.sirenG); this.sirenG.connect(this.master); this.sirenO.start(); }
+    const t = this.ctx.currentTime; this.sirenG.gain.setTargetAtTime(on ? 0.035 : 0, t, 0.1);
+    if (on) this.sirenO.frequency.setTargetAtTime(Math.sin(t * 4) > 0 ? 960 : 720, t, 0.02);
+  }
+  setMusicVol(v) { this.musicVol = v; if (this.music) this.music.setVolume(v); }
+  radio(inCar, dt) {
+    if (!this.music) return;
+    this.music.setMode(inCar ? this.station : (this.footMusic ? 'ambient' : 'off'));
+    this.music.update();
   }
 }

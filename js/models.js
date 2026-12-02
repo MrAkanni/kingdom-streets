@@ -1,6 +1,7 @@
-// Kingdom Streets — models, sprites and markers (v2: rounded characters with faces, shaped cars)
+// Kingdom Streets — models, sprites and markers
 import * as THREE from 'three';
 import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
+import { makeHuman, animateHuman, lieDown } from './human.js';
 
 const matCache = new Map();
 export function mat(color, opts = {}) {
@@ -41,66 +42,18 @@ export const SHOES = ['#1a1a1a', '#f2f2f2', '#6b3a1e', '#2b2d42', '#c1121f'];
 const rp = a => a[Math.floor(Math.random() * a.length)];
 const personMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 });
 
-/** Rounded person facing +x. Options: skin, shirt, pants, hair, shoes, style('m'|'f'), hairStyle, robe, headcloth, beard, staff, kid */
+/** Person adapter → rigged human (see human.js). */
 export function makePerson(o = {}) {
-  const style = o.style || (Math.random() < 0.5 ? 'f' : 'm');
-  const skin = o.skin || rp(SKINS), shirt = o.shirt || rp(SHIRTS), pants = o.pants || rp(PANTS), hair = o.hair || rp(HAIRS), shoes = o.shoes || rp(SHOES);
-  const hs = o.hairStyle || (style === 'f' ? rp(['long', 'bun', 'long', 'afro', 'pony']) : rp(['short', 'short', 'bald', 'afro', 'cap']));
-  const dress = o.dress !== undefined ? o.dress : (style === 'f' && !o.robe && Math.random() < 0.5 ? rp(SHIRTS) : null);
-  const g = new THREE.Group(); const body = new THREE.Group(); g.add(body);
-  // legs (pivot at hip)
-  const legGeo = () => merge([part(roundedBox(0.19, 0.78, 0.2, 0.08), pants, 0, -0.39, 0), part(roundedBox(0.3, 0.12, 0.21, 0.05), shoes, 0.05, -0.8, 0)]);
-  const legL = new THREE.Mesh(legGeo(), personMat), legR = new THREE.Mesh(legGeo(), personMat);
-  const lp = new THREE.Group(), rpv = new THREE.Group(); lp.position.set(0, 0.86, -0.12); rpv.position.set(0, 0.86, 0.12); lp.add(legL); rpv.add(legR);
-  // arms (pivot at shoulder)
-  const sleeve = o.robe ? o.robe : shirt;
-  const armGeo = () => merge([part(roundedBox(0.15, 0.32, 0.16, 0.06), sleeve, 0, -0.13, 0), part(roundedBox(0.12, 0.3, 0.13, 0.05), o.robe ? o.robe : skin, 0, -0.4, 0), part(roundedBox(0.12, 0.12, 0.13, 0.05), skin, 0.01, -0.6, 0)]);
-  const armL = new THREE.Mesh(armGeo(), personMat), armR = new THREE.Mesh(armGeo(), personMat);
-  const al = new THREE.Group(), ar = new THREE.Group(); al.position.set(0, 1.42, -0.31); ar.position.set(0, 1.42, 0.31); al.add(armL); ar.add(armR);
-  // torso + head (one mesh)
-  const P = [];
-  P.push(part(roundedBox(0.3, 0.24, 0.44, 0.1), pants, 0, 0.92, 0));
-  P.push(part(roundedBox(0.3, 0.6, 0.5, 0.12), shirt, 0, 1.2, 0));
-  if (dress) P.push(part(new THREE.CylinderGeometry(0.24, 0.36, 0.55, 12), dress, 0, 0.78, 0));
-  if (o.robe) { P.push(part(new THREE.CylinderGeometry(0.27, 0.4, 1.12, 12), o.robe, 0, 0.62, 0)); P.push(part(roundedBox(0.31, 0.6, 0.51, 0.12), o.robe, 0, 1.2, 0)); P.push(part(new THREE.BoxGeometry(0.33, 0.06, 0.52), '#c9a227', 0, 1.0, 0)); }
-  P.push(part(new THREE.CylinderGeometry(0.07, 0.08, 0.1, 8), skin, 0, 1.53, 0));
-  P.push(part(roundedBox(0.33, 0.37, 0.32, 0.12), skin, 0, 1.73, 0));
-  // face
-  for (const z of [-0.075, 0.075]) {
-    P.push(part(new THREE.BoxGeometry(0.02, 0.065, 0.065), '#ffffff', 0.162, 1.75, z));
-    P.push(part(new THREE.BoxGeometry(0.02, 0.045, 0.04), '#1c1c1c', 0.172, 1.745, z));
-    P.push(part(new THREE.BoxGeometry(0.02, 0.022, 0.08), hair === '#d9d9d9' ? '#999' : hair, 0.165, 1.8, z));
-  }
-  P.push(part(roundedBox(0.06, 0.07, 0.05, 0.02), skin, 0.175, 1.69, 0));
-  P.push(part(new THREE.BoxGeometry(0.02, 0.025, 0.1), '#7a2a2a', 0.164, 1.62, 0));
-  for (const z of [-0.165, 0.165]) P.push(part(roundedBox(0.06, 0.09, 0.03, 0.012), skin, 0, 1.72, z));
-  // hair
-  const H = (geo, x, y, z) => P.push(part(geo, hair, x, y, z));
-  if (o.headcloth) { P.push(part(roundedBox(0.37, 0.16, 0.36, 0.06), o.headcloth, -0.01, 1.92, 0)); P.push(part(new THREE.BoxGeometry(0.28, 0.4, 0.37), o.headcloth, -0.07, 1.73, 0)); P.push(part(new THREE.BoxGeometry(0.36, 0.04, 0.38), '#7a5a2a', 0, 1.88, 0)); }
-  else if (hs === 'short') { H(roundedBox(0.35, 0.1, 0.34, 0.04), -0.01, 1.91, 0); H(new THREE.BoxGeometry(0.1, 0.24, 0.34), -0.13, 1.8, 0); }
-  else if (hs === 'afro') H(new THREE.IcosahedronGeometry(0.26, 1), -0.04, 1.9, 0);
-  else if (hs === 'long') { H(roundedBox(0.36, 0.12, 0.35, 0.05), -0.01, 1.91, 0); H(roundedBox(0.14, 0.5, 0.36, 0.05), -0.13, 1.66, 0); }
-  else if (hs === 'bun') { H(roundedBox(0.35, 0.1, 0.34, 0.04), -0.01, 1.91, 0); H(new THREE.SphereGeometry(0.1, 10, 8), -0.14, 1.98, 0); H(new THREE.BoxGeometry(0.1, 0.22, 0.34), -0.13, 1.8, 0); }
-  else if (hs === 'pony') { H(roundedBox(0.35, 0.1, 0.34, 0.04), -0.01, 1.91, 0); H(roundedBox(0.1, 0.36, 0.1, 0.04), -0.2, 1.72, 0); }
-  else if (hs === 'cap') { P.push(part(roundedBox(0.36, 0.12, 0.35, 0.05), o.capCol || rp(SHIRTS), -0.01, 1.92, 0)); P.push(part(new THREE.BoxGeometry(0.16, 0.03, 0.3), o.capCol || '#222', 0.2, 1.88, 0)); }
-  if (o.beard) P.push(part(roundedBox(0.08, 0.17, 0.3, 0.04), o.beard, 0.14, 1.6, 0));
-  if (o.staff) P.push(part(new THREE.CylinderGeometry(0.035, 0.035, 2.0, 6), '#7a5230', 0.16, 1.0, 0.5));
-  const torso = new THREE.Mesh(merge(P), personMat);
-  for (const m of [torso, legL, legR, armL, armR]) { m.castShadow = true; }
-  body.add(lp, rpv, al, ar, torso);
-  if (o.kid) g.scale.setScalar(0.68);
-  g.userData = { legL: lp, legR: rpv, armL: al, armR: ar, body, torso, phase: Math.random() * 6 };
-  return g;
+  const look = {};
+  if (o.style) look.body = o.style; if (o.skin) look.skin = o.skin; if (o.shirt) look.top = o.shirt; if (o.pants) look.bottom = o.pants;
+  if (o.hair) look.hair = o.hair; if (o.hairStyle) look.hairStyle = o.hairStyle === 'pony' ? 'long' : o.hairStyle;
+  if (o.robe) { look.outfit = 'robe'; look.robeCol = o.robe; } if (o.headcloth) { look.hairStyle = 'headcloth'; look.clothCol = o.headcloth; }
+  if (o.beard) { look.beard = true; look.beardCol = o.beard; } if (o.staff) look.staff = true; if (o.kid) look.kid = true; if (o.basket) look.basket = true;
+  if (o.dress) { look.outfit = 'dress'; look.dressCol = o.dress; } if (o.outfit) look.outfit = o.outfit; if (o.look) Object.assign(look, o.look);
+  return makeHuman(look);
 }
-export function animatePerson(g, speed, dt) {
-  const u = g.userData; const amp = Math.min(1, speed / 3.2);
-  u.phase += dt * (2.2 + speed * 2.1);
-  const s = Math.sin(u.phase) * 0.7 * amp;
-  u.legL.rotation.z = s; u.legR.rotation.z = -s; u.armL.rotation.z = -s * 0.85; u.armR.rotation.z = s * 0.85;
-  u.body.position.y = Math.abs(Math.cos(u.phase)) * 0.06 * amp + (amp < 0.05 ? Math.sin(u.phase * 0.5) * 0.008 : 0);
-  u.torso.rotation.x = Math.sin(u.phase) * 0.04 * amp;
-}
-export function poseLying(g, on) { const b = g.userData.body; b.rotation.z = on ? -Math.PI / 2 : 0; b.position.x = on ? -0.95 : 0; b.position.y = on ? 0.2 : 0; }
+export const animatePerson = animateHuman;
+export const poseLying = lieDown;
 
 /* ---------- cars ---------- */
 const glassMat = new THREE.MeshPhysicalMaterial({ color: '#0e1620', roughness: 0.05, metalness: 0.2, clearcoat: 1, transparent: true, opacity: 0.88 });

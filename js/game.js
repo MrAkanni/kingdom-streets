@@ -1,8 +1,11 @@
 // Kingdom Streets — main game
 import * as THREE from 'three';
+import { WH, districtAt, DISTRICTS, DISTRICT_SUB } from './config.js';
+import { makeHuman, disposeHuman, SKIN_TONES, HAIR_COLS, CLOTH_COLS, HAIR_STYLES } from './human.js';
+import { STATIONS } from './music.js';
 import { T, MW, MH, SIZE, R, SW, GR, BL, TR, PZ, FN, MUD, WA, CENTERS, map, DOORS, signs as MAP_SIGNS, HUNGRY_POS, CURBS, SCROLL_POS, SCROLL_VERSES, clamp, lerp, dist, angDiff, pick, blocked, pedOK, tileAt, heightAt } from './config.js';
 import { makePerson, animatePerson, poseLying, makeCar, makeSheep, makePig, makeLabel, makeBubble, setBubble, makeBeam, makeArrow, makeScroll, glowTexture, SHIRTS, QUALITY } from './models.js';
-import { RoomEnvironment } from '../lib/jsm/environments/RoomEnvironment.js';
+import { GTAOPass } from '../lib/jsm/postprocessing/GTAOPass.js';
 import { EffectComposer } from '../lib/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from '../lib/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from '../lib/jsm/postprocessing/UnrealBloomPass.js';
@@ -18,11 +21,11 @@ document.body.classList.toggle('touch', isTouch);
 
 /* ---------------- settings & save ---------------- */
 const store = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } } };
-const settings = Object.assign({ quality: isTouch ? 'medium' : 'high', sound: true, radio: true, time: 'cycle' }, store.get('ks-settings', {}));
+const settings = Object.assign({ quality: isTouch ? 'medium' : 'high', sound: true, radio: true, time: 'cycle', music: 0.5, footMusic: true, station: 'fm' }, store.get('ks-settings', {}));
 const PRESETS = {
-  low: { shadows: false, shadowSize: 1024, pr: 1, peds: 30, cars: 14, view: 80, aa: false, bloom: false },
-  medium: { shadows: true, shadowSize: 1024, pr: Math.min(1.5, devicePixelRatio || 1), peds: 45, cars: 22, view: 110, aa: true, bloom: false },
-  high: { shadows: true, shadowSize: 2048, pr: Math.min(2, devicePixelRatio || 1), peds: 70, cars: 32, view: 150, aa: true, bloom: true },
+  low: { shadows: false, shadowSize: 1024, pr: 1, peds: 30, cars: 14, view: 80, aa: false, bloom: false, grass: 0 },
+  medium: { shadows: true, shadowSize: 1024, pr: Math.min(1.5, devicePixelRatio || 1), peds: 45, cars: 22, view: 110, aa: true, bloom: false, grass: 4000 },
+  high: { shadows: true, shadowSize: 2048, pr: Math.min(2, devicePixelRatio || 1), peds: 70, cars: 32, view: 160, aa: true, bloom: true, grass: 10000, ao: true },
 };
 const Q = PRESETS[settings.quality] || PRESETS.medium;
 const save0 = store.get('ks-save', null);
@@ -34,20 +37,29 @@ const saveGame = () => { S.done = [...done]; S.scrolls = [...scrollsGot]; S.hour
 const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: Q.aa, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Q.pr); renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = Q.shadows; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92;
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.3, 3000);
+const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.3, 4200);
 QUALITY.physical = settings.quality !== 'low';
-const pmrem = new THREE.PMREMGenerator(renderer); scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-let composer = null, bloom = null;
-if (Q.bloom) { composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene, camera)); bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.3, 0.55, 0.9); composer.addPass(bloom); composer.addPass(new OutputPass()); }
+const pmrem = new THREE.PMREMGenerator(renderer);
+let envRT = null, envHour = -99;
+let composer = null, bloom = null, gtao = null;
+if (Q.bloom) {
+  const rt = new THREE.WebGLRenderTarget(innerWidth * Q.pr, innerHeight * Q.pr, { type: THREE.HalfFloatType, samples: 4 });
+  composer = new EffectComposer(renderer, rt); composer.setPixelRatio(Q.pr); composer.addPass(new RenderPass(scene, camera));
+  if (Q.ao) { gtao = new GTAOPass(scene, camera, innerWidth, innerHeight); gtao.updateGtaoMaterial({ radius: 1.2, distanceExponent: 1.4, thickness: 1.2, scale: 1.0, samples: 12, distanceFallOff: 1 }); gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, rings: 2, samples: 12 }); gtao.blendIntensity = 0.85; composer.addPass(gtao); }
+  bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.3, 0.55, 0.9); composer.addPass(bloom); composer.addPass(new OutputPass());
+}
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); composer && composer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
 const Wd = buildWorld(scene, Q);
-const audio = new Audio(); audio.setMuted(!settings.sound); audio.radioOn = settings.radio;
+const audio = new Audio(); audio.setMuted(!settings.sound); audio.station = settings.station; audio.footMusic = settings.footMusic; audio.musicVol = settings.music; audio.radioOn = settings.station !== 'off';
 const vfx = new FX(scene);
 
 /* ---------------- player ---------------- */
-const P = { x: 30 * T, z: 33.6 * T, y: 0, vy: 0, a: 0, car: null, speed: 0, model: makePerson({ shirt: '#2f6fde', pants: '#1d3557', skin: '#8d5524', hair: '#1b1b1b' }) };
+const DEFAULT_LOOK = { body: 'm', skin: '#8d5524', hair: '#141010', hairStyle: 'short', outfit: 'tshirt', top: '#3a86ff', bottom: '#1d3557', shoes: '#f2f2f2', beard: false };
+const playerLook = () => Object.assign({}, DEFAULT_LOOK, S.look || {});
+const P = { x: 30 * T, z: 33.6 * T, y: 0, vy: 0, a: 0, car: null, speed: 0, model: makeHuman(playerLook()) };
+function rebuildPlayer() { const vis = P.model.visible; scene.remove(P.model); disposeHuman(P.model); P.model = makeHuman(playerLook()); P.model.visible = vis; scene.add(P.model); }
 scene.add(P.model);
 const halo = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.7, 32), new THREE.MeshBasicMaterial({ color: '#ffd46b', transparent: true, opacity: 0.55, depthWrite: false }));
 halo.rotation.x = -Math.PI / 2; scene.add(halo);
@@ -66,7 +78,7 @@ function addCar(o) {
 const myCar = addCar({ x: 33.6 * T, z: 33.6 * T, a: 0, col: '#1f6feb', type: 'sedan', own: true, name: 'your car' });
 const coachCar = addCar({ x: 57.6 * T, z: 21.6 * T, a: Math.PI, col: '#e63946', type: 'hatch', own: false, name: "Coach Paul's car" });
 for (const sp of Wd.parkSpots.sort(() => Math.random() - 0.5).slice(0, 9)) addCar({ ...sp, col: ['#d62828', '#3a86ff', '#e5e5e5', '#222831', '#6a994e', '#f77f00', '#adb5bd'][Math.floor(Math.random() * 7)], type: ['sedan', 'hatch', 'van', 'pickup'][Math.floor(Math.random() * 4)], parked: true });
-addCar({ x: 27.6 * T, z: 57.5 * T, a: Math.PI / 2, col: '#f4f4f4', type: 'ambulance', parked: true });
+const ambCar = addCar({ x: 27.6 * T, z: 57.5 * T, a: Math.PI / 2, col: '#f4f4f4', type: 'ambulance', parked: true, name: 'the ambulance' });
 const laneOf = (d, C) => (d === 0 ? C + 2 : d === 2 ? C - 2 : d === 1 ? C - 2 : C + 2);
 function spawnAI() {
   for (let k = 0; k < 50; k++) {
@@ -107,6 +119,7 @@ function mkNPC(id, name, x, z, o = {}) {
   if (name && o.tag !== false) { n.label = makeLabel(name, 0.4); n.label.position.y = kind === 'sheep' ? 1.6 : 2.3; model.add(n.label); }
   n.bubble = makeBubble('⭐', '#ffd46b'); n.bubble.position.y = kind === 'sheep' ? 2.3 : 3.0; n.bubble.visible = false; model.add(n.bubble);
   if (n.pose === 'lying') poseLying(model, true);
+  if (o.sit) model.userData.sit = true;
   NPC[id] = n; npcs.push(n); return n;
 }
 const off = (p, dx, dz) => ({ x: p.x + dx, z: p.z + dz });
@@ -117,8 +130,23 @@ mkNPC('sheep', 'Lost sheep', 19 * T, 43 * T, { kind: 'sheep', hidden: true });
 mkNPC('widow', 'Naomi', DOORS.widowh.x, DOORS.widowh.z, { speed: 1.7, look: { shirt: '#7a5c9e', robe: '#5e4580', skin: '#c68642', hair: '#d9d9d9' } });
 mkNPC('father', 'The Father', DOORS.father.x, DOORS.father.z, { look: { shirt: '#6b4f2a', robe: '#6b4f2a', skin: '#e0ac69', hair: '#d9d9d9', beard: '#cfcfcf' } });
 mkNPC('son', 'The younger son', 67 * T, 44.5 * T, { hidden: true, speed: 4, look: { shirt: '#6c6c6c', pants: '#3a2a1a', skin: '#e0ac69' } });
-mkNPC('martha', 'Martha the baker', DOORS.bakery.x, DOORS.bakery.z, { look: { shirt: '#f5f5f5', pants: '#6b705c', skin: '#ffdbac', hair: '#6b4423' } });
+mkNPC('martha', 'Lydia the baker', DOORS.bakery.x, DOORS.bakery.z, { look: { shirt: '#f5f5f5', pants: '#6b705c', skin: '#ffdbac', hair: '#6b4423' } });
 mkNPC('coach', 'Coach Paul', DOORS.school.x, DOORS.school.z, { look: { shirt: '#e63946', pants: '#1d3557', skin: '#5c3a1e' } });
+// --- new mission characters
+mkNPC('zacchaeus', 'Zacchaeus', 16.5 * T + 1.5, 40.5 * T + 0.4, { y: 1.75, sit: true, a: 0, speed: 3.4, look: { kid: false, shirt: '#7b2cbf', robe: '#7b2cbf', skin: '#e0ac69', beard: '#2b1a10', hair: '#2b1a10' } });
+NPC.zacchaeus.model.scale.setScalar(0.82);
+{ const br = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 2.0, 7), new THREE.MeshStandardMaterial({ color: '#6b4a2b', roughness: 0.9 })); br.rotation.z = Math.PI / 2.6; br.position.set(16.5 * T + 0.9, 2.15, 40.5 * T + 0.4); br.castShadow = true; scene.add(br); }
+const VICTIMS = [[19.5, 35.5, 'Widow Anna'], [11.5, 30.5, 'Farmer Simon'], [19.5, 14.5, 'Fisherman Andrew'], [7.5, 47.5, 'Old Miriam']].map((p, i) => mkNPC('v' + i, p[2], p[0] * T, p[1] * T, { hidden: true, a: Math.random() * 6 }));
+mkNPC('ruth', 'Ruth', 55 * T, 9.2 * T, { a: Math.PI / 2, look: { style: 'f', shirt: '#b5651d', robe: '#9c6644', headcloth: '#e9d8a6', skin: '#c68642' } });
+mkNPC('luke', 'Doctor Luke', DOORS.hospital.x + 2.4, DOORS.hospital.z, { look: { shirt: '#f5f5f5', pants: '#2a9d8f', skin: '#e0ac69', hair: '#6b4423' } });
+const AMBP = [0, 1, 2].map(i => mkNPC('ap' + i, ['Collapsed jogger', 'Dizzy grandpa', 'Injured cyclist'][i], 0, 0, { hidden: true, pose: 'lying', speed: 2 }));
+mkNPC('captain', 'Captain Tarshish', 55 * T, 52.4 * T, { look: { shirt: '#1d3557', pants: '#f5f5f5', skin: '#a86b3c', beard: '#d9d9d9', hairStyle: 'cap' } });
+mkNPC('jonah', 'Jonah', 58 * T, 52.4 * T, { hidden: true, speed: 6.4, look: { style: 'm', shirt: '#6c757d', robe: '#8d99ae', skin: '#c68642', beard: '#3b2416' } });
+mkNPC('marthaB', 'Martha of Bethany', 19.5 * T, 59.5 * T, { a: -Math.PI / 2, look: { style: 'f', shirt: '#9d0208', dress: '#9d0208', skin: '#8d5524', hairStyle: 'wrap' } });
+mkNPC('mary', 'Mary of Bethany', 21 * T, 59.5 * T, { sit: true, a: -Math.PI / 2, look: { style: 'f', shirt: '#4361ee', dress: '#4361ee', skin: '#8d5524', hairStyle: 'long' } });
+const VENDORS = [[43.5, 50.5, 'Fish seller', '🐟'], [38.5, 43.5, 'Olive oil seller', '🫒'], [43.5, 11.5, 'Grape seller', '🍇']].map((p, i) => { const n = mkNPC('vd' + i, p[2], p[0] * T, p[1] * T, { a: Math.PI / 2 }); n.vendE = p[3]; return n; });
+for (const v of VENDORS) { const st = new THREE.Group(); st.position.set(v.x + 1.2, 0.18, v.z); const top = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.08, 2.2), new THREE.MeshStandardMaterial({ color: '#8b5a2b' })); top.position.y = 0.9; st.add(top); const aw = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.06, 2.5), new THREE.MeshStandardMaterial({ color: '#e63946' })); aw.position.y = 2.2; st.add(aw); for (const [x, z] of [[-0.5, -1], [0.5, -1], [-0.5, 1], [0.5, 1]]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.2, 0.06), new THREE.MeshStandardMaterial({ color: '#5a3a1a' })); l.position.set(x, 1.1, z); st.add(l); } const lab = makeLabel(v.vendE + ' ' + v.name.split(' ')[0], 0.45); lab.position.set(0, 2.6, 0); st.add(lab); scene.add(st); }
+const SHEAVES = []; { let k = 0; while (SHEAVES.length < 8 && k++ < 400) { const x = (51.5 + Math.random() * 7) * T, z = (3.5 + Math.random() * 7) * T; if (SHEAVES.some(q => Math.hypot(q.x - x, q.z - z) < 5)) continue; const m = new THREE.Group(); const b = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.2, 1.0, 10), new THREE.MeshStandardMaterial({ color: '#e9c46a', emissive: '#a07a20', emissiveIntensity: 0.3 })); b.position.y = 0.6; m.add(b); const tie = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.1, 10), new THREE.MeshStandardMaterial({ color: '#8b5a2b' })); tie.position.y = 0.6; m.add(tie); const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: '#ffd46b', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); gl.scale.set(2.4, 2.4, 1); gl.position.y = 0.7; m.add(gl); m.position.set(x, 0.18, z); m.visible = false; scene.add(m); SHEAVES.push({ x, z, m, got: false }); } }
 const HUNGRY = HUNGRY_POS.map((p, i) => mkNPC('h' + i, '', p[0] * T, p[1] * T, { hidden: true, tag: false, a: Math.random() * 6 }));
 const PATIENTS = [[30, 57.6], [32.4, 58.6], [34.2, 57.6]].map((p, i) => mkNPC('pt' + i, '', p[0] * T, p[1] * T, { hidden: true, tag: false, a: -Math.PI / 2, look: { shirt: '#9ad1f0', pants: '#9ad1f0' } }));
 
@@ -155,16 +183,17 @@ function cutscene(title, lines, npc, choices) {
   const t = P.car || P; npc.a = Math.atan2(t.z - npc.z, t.x - npc.x); if (!P.car) P.a = Math.atan2(npc.z - P.z, npc.x - P.x);
   document.body.classList.add('cine'); $('dialog').classList.remove('hide'); renderCine();
 }
+function cineTalk() { for (const n of npcs) n.model.userData.talk = false; P.model.userData.talk = false; if (!cine) return; const sp = cine.lines[cine.i][0]; if (sp === 'You') P.model.userData.talk = true; else if (sp) { const n = npcs.find(q => q.name === sp && !q.hidden); if (n) n.model.userData.talk = true; } }
 function cineLast() { return cine.i === cine.lines.length - 1 && cine.ch >= cine.lines[cine.i][1].length; }
 function renderCine() {
   const [name, text] = cine.lines[cine.i], n = Math.min(text.length, Math.floor(cine.ch));
-  const key = cine.i * 1000 + n; if (key === cine.shown) return; cine.shown = key;
+  const key = cine.i * 1000 + n; if (key === cine.shown) return; cine.shown = key; cineTalk();
   const last = cineLast(), d = $('dialog');
-  d.innerHTML = `<div class="dk">${cine.title}</div>${name ? `<b class="${name === 'You' ? 'you' : ''}">${name}</b>` : ''}<p>${text.slice(0, n)}${last ? '' : '<span class="cur">▼</span>'}</p>` + (last ? '<div class="btns">' + cine.choices.map((c, i) => `<button class="btn${c.ghost ? ' ghost' : ''}" data-c="${i}">${c.label}</button>`).join('') + '</div>' : '');
+  d.innerHTML = `<div class="dk">${cine.title}</div>${name ? `<b class="${name === 'You' ? 'you' : ''}">${name === 'You' ? (S.name || 'You') : name}</b>` : ''}<p>${text.slice(0, n)}${last ? '' : '<span class="cur">▼</span>'}</p>` + (last ? '<div class="btns">' + cine.choices.map((c, i) => `<button class="btn${c.ghost ? ' ghost' : ''}" data-c="${i}">${c.label}</button>`).join('') + '</div>' : '');
   if (last) d.querySelectorAll('[data-c]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); endCine(+b.dataset.c); }));
 }
 function advanceCine() { if (!cine) return; const len = cine.lines[cine.i][1].length; if (cine.ch < len) cine.ch = len; else if (cine.i < cine.lines.length - 1) { cine.i++; cine.ch = 0; audio.tone(660, 0.05, 'sine', 0.05); } renderCine(); }
-function endCine(k) { const c = cine.choices[k]; cine = null; document.body.classList.remove('cine'); $('dialog').classList.add('hide'); paused = false; c && c.fn && c.fn(); }
+function endCine(k) { const c = cine.choices[k]; cine = null; cineTalk(); document.body.classList.remove('cine'); $('dialog').classList.add('hide'); paused = false; c && c.fn && c.fn(); }
 $('dialog').addEventListener('click', advanceCine);
 /* ---------------- big map ---------------- */
 let bigOpen = false;
@@ -229,8 +258,8 @@ const MISSIONS = [
       { text: 'Find the son at the Far Country Pig Farm', npc: 'son', label: 'Talk', do() { NPC.son.follow = true; say('The younger son', 'I’m no longer worthy to be called his son… but I’ll go home.', 4500); } },
       { text: 'Bring the son home', dest: () => DOORS.father, need: ['son'], arrive() { release('son', off(DOORS.father, 1.6, 0)); NPC.father.a = 0; say('The Father', 'My son was lost, and now he is found! Bring the best robe, let’s feast! 🎉', 5000); } },
     ], after() { release('son', off(DOORS.father, 1.6, 0)); } },
-  { id: 'sick', talk: [['Martha the baker', 'I’ve baked fresh bread for the patients at Mercy Hospital.'], ['Martha the baker', 'But I can’t leave the shop. Could you take it, and stay a while with them?'], ['You', 'Of course. Nobody should be lonely when they’re sick.']], title: 'I Was Sick', giver: 'martha',
-    intro: 'Martha the baker has packed fresh bread and fruit for the patients at Mercy Hospital, but she can’t leave the shop. Will you take it and visit them?',
+  { id: 'sick', talk: [['Lydia the baker', 'I’ve baked fresh bread for the patients at Mercy Hospital.'], ['Lydia the baker', 'But I can’t leave the shop. Could you take it, and stay a while with them?'], ['You', 'Of course. Nobody should be lonely when they’re sick.']], title: 'I Was Sick', giver: 'martha',
+    intro: 'Lydia the baker has packed fresh bread and fruit for the patients at Mercy Hospital, but she can’t leave the shop. Will you take it and visit them?',
     verse: 'I was naked, and you clothed me. I was sick, and you visited me.', ref: 'Matthew 25:36',
     start() { PATIENTS.forEach(n => { n.hidden = false; n.sick = true; n.happy = false; }); },
     steps: [
@@ -248,7 +277,56 @@ const MISSIONS = [
         check(d) { if (dist(P, RACE[d.cp]) < 8) { d.cp++; audio.pickup(); if (d.cp >= RACE.length) return true; } return false; },
         fail() { toast('Out of time! Walk into Coach Paul’s marker to try again.', 4500); } },
     ], after() { coachCar.own = true; } },
+  { id: 'zacchaeus', title: 'Up a Sycamore Tree', giver: 'zacchaeus',
+    talk: [['Zacchaeus', 'Up here! I’m too short to see over the crowd, so I climbed this tree.'], ['Zacchaeus', 'I’ve been a greedy tax collector. I cheated people all over town…'], ['Zacchaeus', 'Today that changes! I want to pay back everyone I cheated, four times over. Will you take me to them?']],
+    verse: 'Behold, Lord, half of my goods I give to the poor. If I have wrongfully exacted anything of anyone, I restore four times as much.', ref: 'Luke 19:8',
+    start() { VICTIMS.forEach(n => { n.hidden = false; n.owed = true; n.happy = false; }); },
+    steps: [
+      { text: 'Help Zacchaeus down from the tree', npc: 'zacchaeus', label: 'Help him down', do() { const z = NPC.zacchaeus; z.y = 0; z.model.userData.sit = false; z.x += 0.8; z.follow = true; say('Zacchaeus', 'Thank you! Now, let’s make things right.'); } },
+      { text: d => `Take Zacchaeus to repay the people he cheated (${d.p || 0}/4)`, many: () => VICTIMS.filter(n => n.owed), need: ['zacchaeus'], label: 'Repay ×4', do(n, d) { n.owed = false; n.happy = true; d.p = (d.p || 0) + 1; floatAt(n, '💰 Paid back ×4!'); vfx.sparkle(n.x, 1.6, n.z); audio.chime(); say(n.name, pick(['Four times over? Praise God!', 'I never thought I’d see this money again!', 'Zacchaeus… you’ve really changed!', 'Now I can pay my rent! Thank you!'])); }, done: d => d.p >= 4 },
+    ], after() { VICTIMS.forEach(n => { n.hidden = true; n.owed = false; }); release('zacchaeus', { x: 18.5 * T, z: 40.5 * T }); } },
+  { id: 'ruth', title: 'Ruth’s Harvest', giver: 'ruth',
+    talk: [['Ruth', 'My mother-in-law Naomi and I came to Bethlehem with nothing.'], ['Ruth', 'Boaz lets me gather the barley the harvesters leave behind. Will you help me before sunset?'], ['You', 'Of course. Let’s gather it together.']],
+    verse: 'May Yahweh repay your work, and a full reward be given to you from Yahweh, the God of Israel, under whose wings you have come to take refuge.', ref: 'Ruth 2:12',
+    start() { SHEAVES.forEach(q => { q.got = false; q.m.visible = true; }); },
+    steps: [
+      { text: d => `Gather leftover barley in Boaz’s field (${d.g || 0}/${SHEAVES.length})`, custom: true, target: () => { let b = null, bd = 1e9; for (const q of SHEAVES) if (!q.got) { const dd = dist(q, P); if (dd < bd) { bd = dd; b = q; } } return b; },
+        check(d) { for (const q of SHEAVES) if (!q.got && dist(q, P) < (P.car ? 4 : 2.4)) { q.got = true; q.m.visible = false; d.g = (d.g || 0) + 1; audio.pickup(); vfx.sparkle(q.x, 1, q.z); } return (d.g || 0) >= SHEAVES.length; } },
+      { text: 'Bring the barley to Ruth', dest: () => NPC.ruth, arrive() { say('Ruth', 'So much! Naomi and I will have bread for weeks. God bless you, and Boaz!'); } },
+    ], after() { SHEAVES.forEach(q => q.m.visible = false); } },
+  { id: 'ambulance', title: 'Capernaum Ambulance', giver: 'luke',
+    talk: [['Doctor Luke', 'Thank goodness you’re here! Three people have collapsed across the city.'], ['Doctor Luke', 'Our ambulance driver is off sick. Take the ambulance, pick them up one at a time and rush them back here.'], ['Doctor Luke', 'Hurry, but drive safely. People are praying for them!']],
+    verse: 'He healed many who were sick with various diseases.', ref: 'Mark 1:34',
+    start() { ambCar.own = true; const far = CURBS.filter(p => dist(p, DOORS.hospital) > 70).sort(() => Math.random() - 0.5); const pts = []; for (const p of far) { if (pts.every(q => dist(q, p) > 60)) pts.push(p); if (pts.length === 3) break; } AMBP.forEach((n, i) => { n.x = pts[i].x; n.z = pts[i].z; n.hidden = false; n.pose = 'lying'; poseLying(n.model, true); }); },
+    steps: [
+      { text: 'Get in the ambulance outside Mercy Hospital', custom: true, target: () => ambCar, check: () => P.car === ambCar },
+      { text: d => (d.st || 'pickup') === 'pickup' ? `Pick up patient ${(d.k || 0) + 1} of 3` : `Rush patient ${(d.k || 0) + 1} to Mercy Hospital`, custom: true, timer: 180,
+        target: d => (d.st || 'pickup') === 'pickup' ? AMBP[d.k || 0] : DOORS.hospital,
+        check(d) {
+          d.k = d.k || 0; d.st = d.st || 'pickup'; if (P.car !== ambCar) return false; const sp = Math.abs(P.speed);
+          if (d.st === 'pickup') { const n = AMBP[d.k]; if (dist(P, n) < 7.5 && sp < 2.5) { n.hidden = true; d.st = 'drop'; audio.pickup(); say(n.name, 'Thank you… please hurry…'); } }
+          else if (dist(P, DOORS.hospital) < 10 && sp < 3) { const n = AMBP[d.k]; release(n.id, off(DOORS.hospital, -3 + d.k * 2.2, 2.5)); n.a = Math.PI / 2; d.k++; d.st = 'pickup'; audio.chime(); say('Doctor Luke', d.k < 3 ? 'Got them! Go, go, the next one needs you!' : 'All three are safe. Well done!'); if (d.k >= 3) return true; M.timer += 20; }
+          return false;
+        }, fail() { AMBP.forEach(n => n.hidden = true); toast('Out of time! Doctor Luke’s team took over. Try again at the hospital.', 4500); } },
+    ], after() { AMBP.forEach(n => n.hidden = true); ambCar.own = true; } },
+  { id: 'jonah', title: 'Jonah, Come Back!', giver: 'captain',
+    talk: [['Captain Tarshish', 'A man called Jonah paid to sail far away… but God sent a storm, and we ended up back here!'], ['Captain Tarshish', 'He says God told him to go to Nineveh, but he keeps running away. There he goes!'], ['Captain Tarshish', 'Catch him, on foot, mind. He dodges cars. Then put him on the bus to Nineveh.']],
+    verse: 'So Jonah arose, and went to Nineveh, according to Yahweh’s word.', ref: 'Jonah 3:3',
+    start() { const j = NPC.jonah; j.hidden = false; j.x = 58 * T; j.z = 52.4 * T; j.follow = false; },
+    steps: [
+      { text: 'Catch Jonah! (chase him on foot)', custom: true, target: () => NPC.jonah, check() { const j = NPC.jonah; if (!P.car && dist(P, j) < 2.3) { j.follow = true; j.speed = 3.6; say('Jonah', 'Alright, alright! I’ll go to Nineveh… I’m tired of running.'); audio.chime(); return true; } return false; } },
+      { text: 'Take Jonah to the bus stop for Nineveh', dest: () => busStop(), need: ['jonah'], arrive() { release('jonah', busStop()); NPC.jonah.hidden = true; say('Jonah', 'Thank you for not giving up on me. Nineveh, here I come!'); } },
+    ], after() { NPC.jonah.hidden = true; } },
+  { id: 'feast', title: 'Martha’s Big Dinner', giver: 'marthaB',
+    talk: [['Martha of Bethany', 'Jesus is coming to dinner tonight and I have so much to do!'], ['Martha of Bethany', 'My sister Mary just sits there listening to Him… Could you fetch fish, olive oil and grapes from the market sellers?'], ['Mary of Bethany', 'Martha, come and sit with us for a moment…']],
+    verse: 'Martha, Martha, you are anxious and troubled about many things, but one thing is needed. Mary has chosen the good part, which will not be taken away from her.', ref: 'Luke 10:41-42',
+    start() { VENDORS.forEach(v => { v.bought = false; }); },
+    steps: [
+      { text: d => `Buy food from the market sellers (${d.b || 0}/3)`, many: () => VENDORS.filter(v => !v.bought), label: 'Buy', do(n, d) { n.bought = true; d.b = (d.b || 0) + 1; floatAt(n, n.vendE + ' Bought!'); audio.pickup(); say(n.name, pick(['Freshest in town! Enjoy your feast!', 'For Martha? Then I’ll add a little extra!', 'God bless your dinner!'])); }, done: d => d.b >= 3 },
+      { text: 'Bring the food back to Martha in Bethany', dest: () => NPC.marthaB, arrive() { say('Martha of Bethany', 'Thank you! You know… maybe I’ll sit down and listen too, like Mary.', 5000); NPC.marthaB.model.userData.sit = true; NPC.marthaB.x = NPC.mary.x + 1.4; } },
+    ], after() { NPC.marthaB.model.userData.sit = true; NPC.marthaB.x = NPC.mary.x + 1.4; } },
 ];
+function busStop() { const st = (Wd.busStops || []).slice().sort((a, b) => dist(b, DOORS.inn) - dist(a, DOORS.inn)); return st[0] || DOORS.church; }
 for (const m of MISSIONS) {
   const b = makeBeam('#ffd46b', 1.8, 45); scene.add(b); giverBeams[m.id] = b;
   if (done.has(m.id)) m.after();
@@ -274,7 +352,7 @@ function objective() {
   }
   const s = curStep(), title = M.def.title;
   if (s.dest) { for (const id of s.need || []) { const n = NPC[id]; if (!withPlayer(n)) return { text: `Go back for ${n.name}${P.car ? ' (stop beside them)' : ''}`, tgt: n, title }; } return { text: s.text, tgt: s.dest(), title }; }
-  if (s.many) { let best = null, bd = 1e9; for (const n of s.many()) { const d = dist(n, P); if (d < bd) { bd = d; best = n; } } return { text: s.text(M.data), tgt: best, title }; }
+  if (s.many) { for (const id of s.need || []) { const n = NPC[id]; if (!withPlayer(n)) return { text: `Go back for ${n.name}${P.car ? ' (stop beside them)' : ''}`, tgt: n, title }; } let best = null, bd = 1e9; for (const n of s.many()) { const d = dist(n, P); if (d < bd) { bd = d; best = n; } } return { text: s.text(M.data), tgt: best, title }; }
   if (s.custom) return { text: typeof s.text === 'function' ? s.text(M.data) : s.text, tgt: s.target(M.data), next: s.next && s.next(M.data), title };
   return { text: typeof s.text === 'function' ? s.text(M.data) : s.text, tgt: NPC[s.npc], title };
 }
@@ -336,6 +414,7 @@ function helpPed(p) { vfx.sparkle(p.x, 1.6, p.z); toast(p.needy.t); p.needy = nu
 /* ---------------- input ---------------- */
 const keys = {}; let actionQ = false;
 addEventListener('keydown', e => {
+  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
   const k = e.key.toLowerCase(); if (keys[k]) { if (k.startsWith('arrow') || k === ' ') e.preventDefault(); return; }
   keys[k] = true; audio.init();
   if (!playing) return;
@@ -346,7 +425,7 @@ addEventListener('keydown', e => {
   if (paused) return;
   if (k === 'e' || k === 'f' || k === 'enter') { actionQ = true; e.preventDefault(); }
   if (k === 'h') audio.horn();
-  if (k === 'r') { audio.radioOn = !audio.radioOn; settings.radio = audio.radioOn; store.set('ks-settings', settings); toast(audio.radioOn ? '📻 Radio on' : '📻 Radio off', 1200); }
+  if (k === 'r') nextStation();
   if (k === 't') toggleRides();
   if (k === 'c') cam.lastDrag = -99;
   if (k === ' ' && !P.car && P.y <= 0.001) P.vy = 5.2;
@@ -378,6 +457,7 @@ cv.addEventListener('pointermove', e => {
 const endPtr = e => { if (e.pointerId === joy.id) { joy.id = null; joy.x = joy.y = 0; $('joy').classList.remove('on'); } if (e.pointerId === look.id) look.id = null; };
 cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
 cv.addEventListener('wheel', e => { cam.zoom = clamp(cam.zoom * (e.deltaY > 0 ? 1.1 : 0.9), 0.55, 1.8); e.preventDefault(); }, { passive: false });
+function nextStation() { const i = STATIONS.findIndex(x => x.id === audio.station); const st = STATIONS[(i + 1) % STATIONS.length]; audio.station = st.id; audio.radioOn = st.id !== 'off'; settings.station = st.id; store.set('ks-settings', settings); toast('📻 ' + st.name + (st.sub ? ' · ' + st.sub : ''), 1800); }
 const hold = {};
 for (const id of ['act', 'brake', 'horn', 'jump', 'rides', 'menuBtn']) {
   const el = $(id);
@@ -416,7 +496,7 @@ function candidate() {
   if (P.car) return Math.abs(P.speed) < 7 ? { label: 'Exit car', fn: exitCar } : null;
   const s = curStep();
   if (s && s.npc) { const n = NPC[s.npc]; if (!n.follow && !n.hidden && dist(n, P) < 2.8) return { label: s.label, fn: () => { s.do(M.data); advance(); } }; }
-  if (s && s.many) for (const n of s.many()) if (dist(n, P) < 2.8) return { label: s.label, fn: () => { s.do(n, M.data); if (s.done(M.data)) advance(); } };
+  if (s && s.many && (s.need || []).every(id => withPlayer(NPC[id]))) for (const n of s.many()) if (dist(n, P) < 2.8) return { label: s.label, fn: () => { s.do(n, M.data); if (s.done(M.data)) advance(); } };
   for (const p of peds) if (p.needy && !p.down && dist(p, P) < 2.6) return { label: 'Help ' + p.needy.e, fn: () => helpPed(p) };
   for (const c of cars) if (!c.ai && dist(c, P) < 4.3) return c.own ? { label: 'Enter car', fn: () => enterCar(c) } : { label: 'Take car', fn: () => toast(c === coachCar ? '“You shall not steal.” (Exodus 20:15) Ask Coach Paul first! 😄' : '“You shall not steal.” (Exodus 20:15) Use your own blue car! 😄', 3500) };
   for (const c of cars) if (c.ai && dist(c, P) < 3.2) return { label: 'Take car', fn: () => toast('“You shall not steal.” (Exodus 20:15) Use your own blue car! 😄', 3500) };
@@ -606,6 +686,16 @@ function updateNPCs(dt) {
     else if (Math.random() < 0.01) sh.a = Math.random() * 6.28;
     if (moveEnt(sh, Math.cos(sh.a) * spd * dt, Math.sin(sh.a) * spd * dt, 0.5)) sh.a += 2.2; sh.mv = spd;
   }
+  // Jonah runs away
+  const J = NPC.jonah;
+  if (M && M.def.id === 'jonah' && M.i === 0 && !J.hidden) {
+    const d = dist(J, P), t = performance.now() / 1000;
+    if (d < 30) {
+      const spd = P.car ? 7.8 : d < 7 ? 6.7 : 5.2; let a = Math.atan2(J.z - P.z, J.x - P.x) + Math.sin(t * 1.3) * 0.5, moved = false;
+      for (const da of [0, 0.7, -0.7, 1.4, -1.4, 2.2, -2.2]) { const nx = J.x + Math.cos(a + da) * spd * dt, nz = J.z + Math.sin(a + da) * spd * dt; if (!blocked(nx, nz, 0.35)) { J.x = nx; J.z = nz; J.a = a + da; moved = true; break; } }
+      J.mv = moved ? spd : 0; if (d < 12 && Math.random() < 0.004) say('Jonah', pick(['You’ll never catch me!', 'I’m not going to Nineveh!', 'Leave me alone!']), 1600);
+    }
+  }
   // the father runs to meet his son
   if (M && M.def.id === 'prodigal' && M.i === 1 && dist(P, DOORS.father) < 40) {
     const f = NPC.father, d = dist(f, P);
@@ -659,8 +749,12 @@ function update(dt, t) {
   saveT -= dt; if (saveT <= 0) { saveT = 10; saveGame(); }
   audio.radio(!!P.car, dt);
   audio.ambient(dt, night, !P.car);
+  const siren = P.car === ambCar && M && M.def.id === 'ambulance'; audio.siren(siren); if (ambCar.m.userData.bar) ambCar.m.userData.bar.emissiveIntensity = siren ? (Math.sin(performance.now() / 90) > 0 ? 3 : 0.2) : 0.6;
+  updateDistrict();
   updateTut(dt);
 }
+let curDistrict = null, areaTimer = 0;
+function updateDistrict() { const d = districtAt(P.x, P.z); if (d !== curDistrict) { curDistrict = d; const el = $('area'); el.innerHTML = `<b>${d}</b><span>${DISTRICT_SUB[d] || ''}</span>`; el.classList.add('on'); clearTimeout(areaTimer); areaTimer = setTimeout(() => el.classList.remove('on'), 3500); } }
 let tutT = 0;
 const TUT = [
   () => isTouch ? 'Drag your left thumb to walk. Your blue car ■ is parked just ahead.' : 'Use W A S D to walk. Your blue car ■ is parked just ahead.',
@@ -705,16 +799,17 @@ function syncVisuals(dt, t) {
     if (n.carried && !P.car && !n.hidden) { n.model.visible = true; n.model.position.set(P.x, P.y + 1.35, P.z); n.model.rotation.y = -P.a + Math.PI / 2; n.model.scale.setScalar(0.8); if (n.label) n.label.visible = false; continue; }
     n.model.scale.setScalar(1); if (n.label) n.label.visible = true;
     if (!vis) continue;
-    n.model.position.set(n.x, 0.18, n.z); n.model.rotation.y = -n.a;
+    n.model.position.set(n.x, 0.18 + (n.y || 0), n.z); n.model.rotation.y = -n.a; if (n.sit !== undefined && n.model.userData.sit === false && n.sit) n.sit = false;
     if (n.kind === 'person' && n.pose !== 'lying') animatePerson(n.model, n.mv, dt);
     let bub = null;
-    if (n.hungry) bub = ['🍽️']; else if (n.sick) bub = ['🤒']; else if (n.happy) bub = ['😊'];
+    if (n.owed) bub = ['💰']; else if (n.vendE && M && M.def.id === 'feast' && !n.bought) bub = [n.vendE];
+    if (bub) { } else if (n.hungry) bub = ['🍽️']; else if (n.sick) bub = ['🤒']; else if (n.happy) bub = ['😊'];
     else if (showGiver && MISSIONS.some(m => m.giver === n.id && !done.has(m.id))) bub = ['⭐', '#ffd46b'];
     n.bubble.visible = !!bub; if (bub && n.bubble.userData.e !== bub[0]) { setBubble(n.bubble, bub[0], bub[1]); n.bubble.userData.e = bub[0]; }
     if (bub) n.bubble.position.y = (n.kind === 'sheep' ? 2.3 : 3.0) + Math.sin(t * 3) * 0.12;
   }
   // ride fare
-  if (RIDES.fare && RIDES.state === 'pickup') { const f = RIDES.fare; f.model.position.set(f.x, 0.18, f.z); f.model.rotation.y = -f.a; const u = f.model.userData; u.armR.rotation.x = -2.6 + Math.sin(t * 8) * 0.4; }
+  if (RIDES.fare && RIDES.state === 'pickup') { const f = RIDES.fare; f.model.position.set(f.x, 0.18, f.z); f.model.rotation.y = -f.a; f.model.userData.wave = true; animatePerson(f.model, 0, dt); }
   // markers
   for (const m of MISSIONS) { const b = giverBeams[m.id], g = NPC[m.giver]; b.visible = showGiver && !done.has(m.id); if (b.visible) { b.position.set(g.x, 0, g.z); b.userData.ring.scale.setScalar(1 + Math.sin(t * 4) * 0.08); b.userData.cyl.material.opacity = clamp((dist(g, P) - 5) / 25, 0.06, 1); } }
   const ob = playing ? objective() : null;
@@ -740,12 +835,19 @@ function updateCamera(dt) {
     camera.position.set(cx + Math.cos(a) * 165, 112 + Math.sin(tnow * 0.13) * 8, cz + Math.sin(a) * 165); camera.lookAt(cx, 0, cz);
     cam.introFrom = camera.position.clone(); cam.intro = 1.8; return;
   }
+  if (creating) {
+    const narrow = innerWidth < 760, r = narrow ? 5.4 : 3.4, side = narrow ? 0 : 0.9;
+    const fx = Math.cos(creatorA), fz = Math.sin(creatorA);
+    camWant.set(P.x + fx * r - fz * side, narrow ? 1.6 : 1.35, P.z + fz * r + fx * side);
+    camera.position.lerp(camWant, Math.min(1, dt * 4)); camera.lookAt(P.x - fz * side * 0.9, narrow ? -0.35 : 1.0, P.z + fx * side * 0.9); return;
+  }
   if (cine) {
     const n = cine.npc, t = P.car || P, mx = (n.x + t.x) / 2, mz = (n.z + t.z) / 2, d = Math.atan2(n.z - t.z, n.x - t.x), sep = Math.hypot(n.x - t.x, n.z - t.z);
-    const r = Math.max(4.8, sep * 0.7 + 3.2);
-    let side = d - Math.PI / 2; if (heightAt(mx + Math.cos(side) * r, mz + Math.sin(side) * r) > 0) side = d + Math.PI / 2;
-    camWant.set(mx + Math.cos(side) * r + Math.cos(d) * 0.8, 2.1, mz + Math.sin(side) * r + Math.sin(d) * 0.8);
-    camera.position.lerp(camWant, Math.min(1, dt * 3)); camera.lookAt(mx, 1.5, mz);
+    const ny = n.y || 0, r = Math.max(4.8, sep * 0.7 + 3.2) + ny * 1.2;
+    const bad = a => { for (let k = 1; k <= 4; k++) { const x = mx + Math.cos(a) * r * k / 4, z = mz + Math.sin(a) * r * k / 4; if (heightAt(x, z) > 0 || blocked(x, z, 0.5)) return true; } return false; };
+    let side = d - Math.PI / 2; if (bad(side)) side = d + Math.PI / 2; if (bad(side)) side = d + Math.PI; if (bad(side)) side = d - Math.PI / 2;
+    camWant.set(mx + Math.cos(side) * r + Math.cos(d) * 0.8, 2.1 + ny * 0.5, mz + Math.sin(side) * r + Math.sin(d) * 0.8);
+    camera.position.lerp(camWant, Math.min(1, dt * 3)); camera.lookAt(mx, 1.5 + ny * 0.6, mz);
     cam.lastDrag = -99; return;
   }
   const tgt = P.car ? { x: P.car.x, y: 1.6, z: P.car.z } : { x: P.x, y: 1.55 + P.y, z: P.z };
@@ -772,7 +874,7 @@ function updateCamera(dt) {
 const radar = $('radar'), rctx = radar.getContext('2d');
 const mapImg = document.createElement('canvas'); mapImg.width = MW * 3; mapImg.height = MH * 3;
 {
-  const g = mapImg.getContext('2d'), C = { [R]: '#4b4f55', [SW]: '#8d877c', [GR]: '#4e8a3c', [BL]: '#c9b28a', [TR]: '#2f6e2a', [PZ]: '#b5a27b', [FN]: '#6b4a2a', [MUD]: '#6a4a2a', [WA]: '#3d7fb0' };
+  const g = mapImg.getContext('2d'), C = { [R]: '#4b4f55', [SW]: '#8d877c', [GR]: '#4e8a3c', [BL]: '#c9b28a', [TR]: '#2f6e2a', [PZ]: '#b5a27b', [FN]: '#6b4a2a', [MUD]: '#6a4a2a', [WA]: '#3d7fb0', [WH]: '#c9a84a' };
   g.fillStyle = '#2f5a28'; g.fillRect(0, 0, MW * 3, MH * 3);
   for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) { g.fillStyle = C[map[y * MW + x]]; g.fillRect(x * 3, y * 3, 3, 3); }
 }
@@ -794,6 +896,7 @@ function drawBig(ob) {
   if (rp) { bctx.strokeStyle = ob.ride ? '#5cff8f' : '#c77dff'; bctx.lineWidth = 5 * dpr; bctx.lineJoin = bctx.lineCap = 'round'; bctx.beginPath(); rp.forEach((p, i) => i ? bctx.lineTo(p.x * k, p.z * k) : bctx.moveTo(p.x * k, p.z * k)); bctx.stroke(); }
   bctx.font = `800 ${11 * dpr}px Nunito, sans-serif`; bctx.textAlign = 'center'; bctx.textBaseline = 'middle';
   const lab = (x, z, t) => { const w = bctx.measureText(t).width + 10 * dpr, X = Math.min(cvs.width - w / 2 - 2, Math.max(w / 2 + 2, x * k)); bctx.fillStyle = 'rgba(10,14,8,.75)'; bctx.fillRect(X - w / 2, z * k - 9 * dpr, w, 18 * dpr); bctx.fillStyle = '#fff'; bctx.fillText(t, X, z * k); };
+  bctx.save(); bctx.globalAlpha = 0.5; bctx.fillStyle = '#ffffff'; bctx.font = `400 ${26 * dpr}px Anton, Impact, sans-serif`; for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) bctx.fillText(DISTRICTS[r][c].toUpperCase(), (2 + 24 * c + 11) * T * k, (2 + 24 * r + 11) * T * k); bctx.restore(); bctx.font = `800 ${11 * dpr}px Nunito, sans-serif`;
   for (const [key, nm] of Object.entries(DOOR_NAMES)) lab(DOORS[key].x, DOORS[key].z - 22, nm.replace(/^the /, ''));
   for (const sg of MAP_SIGNS) lab(sg.x, sg.z + 6, sg.text);
   const dot = (p, col, r, txt) => { bctx.fillStyle = '#000'; bctx.beginPath(); bctx.arc(p.x * k, p.z * k, (r + 2) * dpr, 0, 7); bctx.fill(); bctx.fillStyle = col; bctx.beginPath(); bctx.arc(p.x * k, p.z * k, r * dpr, 0, 7); bctx.fill(); if (txt) { bctx.fillStyle = '#000'; bctx.font = `900 ${r * 1.3 * dpr}px Nunito`; bctx.fillText(txt, p.x * k, p.z * k + dpr); bctx.font = `800 ${11 * dpr}px Nunito, sans-serif`; } };
@@ -843,7 +946,7 @@ function hud(ob) {
   if (ob) setHTML('obj', `<span class="t">${ob.title}</span>${ob.text}${M && M.timer != null ? ` <span class="tm">⏱ ${Math.ceil(M.timer)}s</span>` : ''}`);
   show('obj', !!ob);
   show('speedo', !!P.car);
-  if (P.car) setHTML('speedo', `<b>${Math.round(Math.abs(P.speed) * 3.6)}</b> km/h${audio.radioOn ? '<i>📻 Kingdom FM</i>' : ''}`);
+  if (P.car) setHTML('speedo', `<b>${Math.round(Math.abs(P.speed) * 3.6)}</b> km/h${audio.radioOn ? '<i>📻 ' + (STATIONS.find(x => x.id === audio.station) || STATIONS[0]).name + '</i>' : ''}`);
   const a = $('act');
   if (cand && !paused) { a.classList.remove('hide'); setHTML('act', cand.label + (isTouch ? '' : '<kbd>E</kbd>')); } else a.classList.add('hide');
   show('brake', !!P.car && isTouch); show('horn', !!P.car && isTouch); show('rides', !!P.car && P.car.own && !M); show('jump', !P.car && isTouch);
@@ -854,9 +957,9 @@ function hud(ob) {
 function title() {
   const prog = done.size || S.grace;
   modal(`<div class="logo">KINGDOM<br>STREETS</div><p class="sub">An open-world city where every mission is an act of kindness.</p>
-  <ul class="how"><li>⭐ Walk or drive into a <b>gold beam</b> to start a story mission (7 to complete)</li><li>🙏 Help people with a <b>bubble</b> over their head</li><li>📜 Find 12 <b>hidden scrolls</b> around the city</li><li>🚗 Your <b>blue car</b> is parked outside Kingdom Church. Press 🚕 inside it for Good Neighbour Rides</li>
+  <ul class="how"><li>⭐ Walk or drive into a <b>gold beam</b> to start a story mission (12 to complete) across 9 Bible-city districts</li><li>🙏 Help people with a <b>bubble</b> over their head</li><li>📜 Find 12 <b>hidden scrolls</b> around the city</li><li>🚗 Your <b>blue car</b> is parked outside Kingdom Church. Press 🚕 inside it for Good Neighbour Rides</li>
   ${isTouch ? '<li>👆 Left thumb: move/drive · Right thumb: look around · Big button: act</li>' : '<li>⌨️ WASD move/drive · Mouse drag look · E act · Space jump/brake · Shift run · T rides · R radio · H horn · Esc menu</li>'}</ul>`,
-    [{ label: prog ? 'Continue' : 'Play', fn: () => { playing = true; audio.init(); document.body.classList.add('playing'); } }, ...(prog ? [{ label: 'New game', ghost: true, keep: true, fn: confirmNew }] : [])], { cls: 'title' });
+    [{ label: prog ? 'Continue' : 'Play', fn: () => { playing = true; audio.init(); document.body.classList.add('playing'); if (!S.look) setTimeout(() => openCreator(true), 1900); } }, ...(prog ? [{ label: 'New game', ghost: true, keep: true, fn: confirmNew }] : [])], { cls: 'title' });
 }
 function confirmNew() { modal('<h2>Start a new game?</h2><p>Your Grace, missions and scrolls will be reset.</p>', [{ label: 'Yes, start over', fn: () => { store.set('ks-save', null); location.reload(); } }, { label: 'Cancel', ghost: true, keep: true, fn: () => playing ? pauseMenu() : title() }]); }
 let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
@@ -869,16 +972,46 @@ function pauseMenu() {
     <div class="row"><span>Graphics</span><div>${qb}</div></div>
     <div class="row"><span>Time of day</span><div>${tb}</div></div>
     <div class="row"><span>Sound</span><div><button class="chip${settings.sound ? ' on' : ''}" id="sndT">${settings.sound ? 'on' : 'off'}</button></div></div>
-    <div class="row"><span>Car radio</span><div><button class="chip${audio.radioOn ? ' on' : ''}" id="radT">${audio.radioOn ? 'on' : 'off'}</button></div></div>
+    <div class="row"><span>Music volume</span><div><input type="range" id="musV" min="0" max="1" step="0.05" value="${settings.music}" aria-label="Music volume"></div></div>
+    <div class="row"><span>Music on foot</span><div><button class="chip${settings.footMusic ? ' on' : ''}" id="footT">${settings.footMusic ? 'on' : 'off'}</button></div></div>
+    <div class="row"><span>Car radio</span><div>${STATIONS.map(st => `<button class="chip${audio.station === st.id ? ' on' : ''}" data-st="${st.id}">${st.id === 'off' ? 'Off' : st.name}</button>`).join('')}</div></div>
     <p class="small">${installEvt ? '<button class="chip on" id="inst">Install as app</button>' : ios ? 'To install: tap Share, then “Add to Home Screen”.' : 'Tip: use your browser’s “Install app” option to add Kingdom Streets to your home screen.'}</p>`,
-    [{ label: 'Resume' }, { label: 'New game', ghost: true, keep: true, fn: confirmNew }], { cls: 'menu' });
+    [{ label: 'Resume' }, { label: '👤 Edit character', ghost: true, keep: true, fn: () => { closeModal(); openCreator(false); } }, { label: 'New game', ghost: true, keep: true, fn: confirmNew }], { cls: 'menu' });
   const card = $('card');
   card.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { if (settings.quality === b.dataset.q) return; settings.quality = b.dataset.q; store.set('ks-settings', settings); saveGame(); location.reload(); });
   card.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { settings.time = b.dataset.t; store.set('ks-settings', settings); if (settings.time === 'day') hour = 11; if (settings.time === 'night') hour = 22; pauseMenu(); });
   $('sndT').onclick = () => { settings.sound = !settings.sound; audio.setMuted(!settings.sound); store.set('ks-settings', settings); pauseMenu(); };
-  $('radT').onclick = () => { audio.radioOn = !audio.radioOn; settings.radio = audio.radioOn; store.set('ks-settings', settings); pauseMenu(); };
+  card.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { audio.station = b.dataset.st; audio.radioOn = audio.station !== 'off'; settings.station = audio.station; store.set('ks-settings', settings); pauseMenu(); });
+  $('musV').oninput = e => { settings.music = +e.target.value; audio.setMusicVol(settings.music); store.set('ks-settings', settings); };
+  $('footT').onclick = () => { settings.footMusic = !settings.footMusic; audio.footMusic = settings.footMusic; store.set('ks-settings', settings); pauseMenu(); };
   const ib = $('inst'); if (ib) ib.onclick = async () => { installEvt.prompt(); installEvt = null; };
 }
+/* ---------------- character creator ---------------- */
+let creating = false, creatorFirst = false, creatorA = 0;
+const SWX = (arr, key, look) => arr.map(c => `<button class="sw${look[key] === c ? ' on' : ''}" data-k="${key}" data-v="${c}" style="background:${c}" aria-label="${key} ${c}"></button>`).join('');
+const CHX = (arr, key, look, labels = {}) => arr.map(v => `<button class="chip${look[key] === v ? ' on' : ''}" data-k="${key}" data-v="${v}">${labels[v] || v}</button>`).join('');
+function openCreator(first) { if (P.car) exitCar(); creating = true; creatorFirst = first; paused = true; document.body.classList.add('creating'); P.a = Math.atan2(camera.position.z - P.z, camera.position.x - P.x); creatorA = P.a; renderCreator(); $('creator').classList.remove('hide'); }
+function renderCreator() {
+  const L = playerLook();
+  $('creator').innerHTML = `<h2>${creatorFirst ? 'Create your character' : 'Your character'}</h2>
+  <label class="fld">Name<input id="pname" maxlength="14" placeholder="Your name" value="${(S.name || '').replace(/[<>"&]/g, '')}"></label>
+  <div class="grp"><span>Body</span><div>${CHX(['m', 'f'], 'body', L, { m: 'Male', f: 'Female' })}</div></div>
+  <div class="grp"><span>Skin tone</span><div class="sws">${SWX(SKIN_TONES, 'skin', L)}</div></div>
+  <div class="grp"><span>Hair</span><div>${CHX(HAIR_STYLES, 'hairStyle', L, { wrap: 'gele wrap' })}</div></div>
+  <div class="grp"><span>Hair colour</span><div class="sws">${SWX(HAIR_COLS, 'hair', L)}</div></div>
+  <div class="grp"><span>Outfit</span><div>${CHX(['tshirt', 'longsleeve', 'dress', 'robe'], 'outfit', L, { tshirt: 'T-shirt', longsleeve: 'Long sleeve' })}</div></div>
+  <div class="grp"><span>${L.outfit === 'dress' ? 'Dress' : L.outfit === 'robe' ? 'Robe' : 'Top'} colour</span><div class="sws">${SWX(CLOTH_COLS, L.outfit === 'dress' ? 'dressCol' : L.outfit === 'robe' ? 'robeCol' : 'top', L)}</div></div>
+  <div class="grp"><span>Trousers</span><div class="sws">${SWX(['#1d3557', '#2b2d42', '#111111', '#5c4b3a', '#6b705c', '#7f5539', '#adb5bd', '#f5f5f5', '#3a86ff'], 'bottom', L)}</div></div>
+  <div class="grp"><span>Shoes</span><div class="sws">${SWX(['#1a1a1a', '#f2f2f2', '#6b3a1e', '#c1121f', '#3a86ff', '#ffd60a'], 'shoes', L)}</div></div>
+  ${L.body === 'm' ? `<div class="grp"><span>Beard</span><div>${CHX([false, true].map(String), 'beard', { beard: String(!!L.beard) }, { false: 'No', true: 'Yes' })}</div></div>` : ''}
+  <div class="btns"><button class="btn ghost" id="crRand">🎲 Random</button><button class="btn" id="crDone">${creatorFirst ? 'Start playing' : 'Done'}</button></div>`;
+  const C = $('creator');
+  C.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { const L2 = playerLook(); let v = b.dataset.v; if (b.dataset.k === 'beard') v = v === 'true'; L2[b.dataset.k] = v; if (b.dataset.k === 'top') { L2.dressCol = v; L2.robeCol = v; } S.look = L2; rebuildPlayer(); renderCreator(); audio.tone(880, 0.05, 'sine', 0.05); });
+  $('pname').oninput = e => { S.name = e.target.value.trim().slice(0, 14); };
+  $('crRand').onclick = () => { const r = (a) => a[Math.floor(Math.random() * a.length)]; const body = r(['m', 'f']); S.look = { body, skin: r(SKIN_TONES), hair: r(HAIR_COLS), hairStyle: r(HAIR_STYLES), outfit: r(body === 'f' ? ['tshirt', 'longsleeve', 'dress'] : ['tshirt', 'longsleeve']), top: r(CLOTH_COLS), bottom: r(['#1d3557', '#2b2d42', '#111111', '#5c4b3a', '#6b705c']), shoes: r(['#1a1a1a', '#f2f2f2', '#6b3a1e']), beard: body === 'm' && Math.random() < 0.4 }; S.look.dressCol = S.look.top; S.look.robeCol = S.look.top; rebuildPlayer(); renderCreator(); };
+  $('crDone').onclick = closeCreator;
+}
+function closeCreator() { creating = false; paused = false; document.body.classList.remove('creating'); $('creator').classList.add('hide'); if (!S.look) S.look = playerLook(); saveGame(); cam.lastDrag = -99; cam.yaw = P.a + Math.PI; if (creatorFirst) say('', `Welcome to Kingdom Streets${S.name ? ', ' + S.name : ''}! Your blue car is parked just ahead.`, 4500); }
 document.addEventListener('visibilitychange', () => { if (document.hidden && playing && !paused) pauseMenu(); });
 
 /* ---------------- main loop ---------------- */
@@ -895,10 +1028,12 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; const t = now / 1000;
   if (playing && !paused) update(dt, t);
   if (cine) { cine.ch += dt * 50; renderCine(); }
+  if (creating) { P.a += dt * 0.35; }
   const ob = syncVisuals(dt, t);
   updateCamera(dt);
   center.set(cam.tx, 0, cam.tz);
   night = updateSky(Wd, scene, hour, center);
+  if (Math.abs(hour - envHour) > 0.2 && Math.abs(hour - envHour) < 23.8 || envHour < 0) { envHour = hour; const rt = pmrem.fromScene(Wd.envScene, 0, 0.1, 2000); if (envRT) envRT.dispose(); envRT = rt; scene.environment = rt.texture; }
   if (Wd.water) Wd.water.material.color.setHSL(0.57, 0.5, 0.42 + Math.sin(t) * 0.02);
   vfx.update(dt);
   if (composer) { bloom.strength = 0.22 + night * 0.6; composer.render(); } else renderer.render(scene, camera);
