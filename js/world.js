@@ -564,6 +564,7 @@ function buildDetails(S, W, inst) {
   inst(new THREE.CylinderGeometry(0.17, 0.2, 0.7, 10), mat('#c0392b', { roughness: 0.5 }), hyd, (o, [x, z]) => { o.position.set(x, 0.53, z); o.rotation.set(0, 0, 0); }).castShadow = true;
   inst(new THREE.SphereGeometry(0.17, 10, 6), mat('#c0392b', { roughness: 0.5 }), hyd, (o, [x, z]) => { o.position.set(x, 0.9, z); o.rotation.set(0, 0, 0); });
   inst(new THREE.CylinderGeometry(0.3, 0.26, 0.95, 12), mat('#2f5d3a', { roughness: 0.6 }), bins, (o, [x, z]) => { o.position.set(x, 0.66, z); o.rotation.set(0, 0, 0); }).castShadow = true;
+  W.planters = planters;
   inst(new THREE.CylinderGeometry(2.6, 2.8, 0.7, 16), mat('#b9ac95'), planters, (o, [x, z]) => { o.position.set(x, 0.53, z); o.rotation.set(0, 0, 0); });
   inst(new THREE.CylinderGeometry(2.4, 2.4, 0.1, 16), mat('#4f7a32'), planters, (o, [x, z]) => { o.position.set(x, 0.9, z); o.rotation.set(0, 0, 0); });
   const fl = []; for (const [x, z] of planters) for (let k = 0; k < 14; k++) { const a = Math.random() * 6.28, r = Math.random() * 2.1; fl.push([x + Math.cos(a) * r, z + Math.sin(a) * r]); }

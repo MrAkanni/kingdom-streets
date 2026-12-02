@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { WH, districtAt, DISTRICTS, DISTRICT_SUB } from './config.js';
 import { makeHuman, disposeHuman, SKIN_TONES, HAIR_COLS, CLOTH_COLS, HAIR_STYLES } from './human.js';
 import { STATIONS } from './music.js';
+import { buildChristmas, isChristmasSeason } from './season.js';
 import { T, MW, MH, SIZE, R, SW, GR, BL, TR, PZ, FN, MUD, WA, CENTERS, map, DOORS, signs as MAP_SIGNS, HUNGRY_POS, CURBS, SCROLL_POS, SCROLL_VERSES, clamp, lerp, dist, angDiff, pick, blocked, pedOK, tileAt, heightAt } from './config.js';
 import { makePerson, animatePerson, poseLying, makeCar, makeSheep, makePig, makeLabel, makeBubble, setBubble, makeBeam, makeArrow, makeScroll, glowTexture, SHIRTS, QUALITY } from './models.js';
 import { GTAOPass } from '../lib/jsm/postprocessing/GTAOPass.js';
@@ -21,7 +22,7 @@ document.body.classList.toggle('touch', isTouch);
 
 /* ---------------- settings & save ---------------- */
 const store = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } } };
-const settings = Object.assign({ quality: isTouch ? 'medium' : 'high', sound: true, radio: true, time: 'cycle', music: 0.5, footMusic: true, station: 'fm' }, store.get('ks-settings', {}));
+const settings = Object.assign({ quality: isTouch ? 'medium' : 'high', sound: true, radio: true, time: 'cycle', music: 0.5, footMusic: true, station: 'fm', snow: true }, store.get('ks-settings', {}));
 const PRESETS = {
   low: { shadows: false, shadowSize: 1024, pr: 1, peds: 30, cars: 14, view: 80, aa: false, bloom: false, grass: 0 },
   medium: { shadows: true, shadowSize: 1024, pr: Math.min(1.5, devicePixelRatio || 1), peds: 45, cars: 22, view: 110, aa: true, bloom: false, grass: 4000 },
@@ -29,7 +30,9 @@ const PRESETS = {
 };
 const Q = PRESETS[settings.quality] || PRESETS.medium;
 const save0 = store.get('ks-save', null);
-const S = Object.assign({ grace: 0, deeds: 0, done: [], scrolls: [], rides: 0, hour: 8, tut: 0 }, save0 || {});
+const S = Object.assign({ grace: 0, deeds: 0, done: [], scrolls: [], rides: 0, hour: 8, tut: 0, fruits: [], emergencies: 0 }, save0 || {});
+const XMAS = settings.xmas !== undefined ? settings.xmas : isChristmasSeason();
+const has = id => (S.fruits || []).includes(id);
 const done = new Set(S.done), scrollsGot = new Set(S.scrolls);
 const saveGame = () => { S.done = [...done]; S.scrolls = [...scrollsGot]; S.hour = hour; store.set('ks-save', S); };
 
@@ -52,13 +55,13 @@ if (Q.bloom) {
 }
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); composer && composer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
 const Wd = buildWorld(scene, Q);
-const audio = new Audio(); audio.setMuted(!settings.sound); audio.station = settings.station; audio.footMusic = settings.footMusic; audio.musicVol = settings.music; audio.radioOn = settings.station !== 'off';
+const audio = new Audio(); audio.xmas = XMAS; audio.setMuted(!settings.sound); audio.station = settings.station; audio.footMusic = settings.footMusic; audio.musicVol = settings.music; audio.radioOn = settings.station !== 'off';
 const vfx = new FX(scene);
 
 /* ---------------- player ---------------- */
 const DEFAULT_LOOK = { body: 'm', skin: '#8d5524', hair: '#141010', hairStyle: 'short', outfit: 'tshirt', top: '#3a86ff', bottom: '#1d3557', shoes: '#f2f2f2', beard: false };
 const playerLook = () => Object.assign({}, DEFAULT_LOOK, S.look || {});
-const P = { x: 30 * T, z: 33.6 * T, y: 0, vy: 0, a: 0, car: null, speed: 0, model: makeHuman(playerLook()) };
+const P = { x: 31.8 * T, z: 34.2 * T, y: 0, vy: 0, a: 0, car: null, speed: 0, model: makeHuman(playerLook()) };
 function rebuildPlayer() { const vis = P.model.visible; scene.remove(P.model); disposeHuman(P.model); P.model = makeHuman(playerLook()); P.model.visible = vis; scene.add(P.model); }
 scene.add(P.model);
 const halo = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.7, 32), new THREE.MeshBasicMaterial({ color: '#ffd46b', transparent: true, opacity: 0.55, depthWrite: false }));
@@ -326,6 +329,18 @@ const MISSIONS = [
       { text: 'Bring the food back to Martha in Bethany', dest: () => NPC.marthaB, arrive() { say('Martha of Bethany', 'Thank you! You know… maybe I’ll sit down and listen too, like Mary.', 5000); NPC.marthaB.model.userData.sit = true; NPC.marthaB.x = NPC.mary.x + 1.4; } },
     ], after() { NPC.marthaB.model.userData.sit = true; NPC.marthaB.x = NPC.mary.x + 1.4; } },
 ];
+const XM = XMAS ? buildChristmas(scene, Wd, T) : null;
+if (XMAS) {
+  const magiLooks = [{ robe: '#7b2cbf', clothCol: '#ffd60a', skin: '#8d5524', beard: '#d9d9d9' }, { robe: '#c1121f', clothCol: '#f4f1de', skin: '#e0ac69', beard: '#3b2416' }, { robe: '#1d6fb8', clothCol: '#e9c46a', skin: '#5c3a1e', beard: '#141010' }];
+  ['caspar', 'melchior', 'balthazar'].forEach((id, i) => mkNPC(id, ['Caspar', 'Melchior', 'Balthazar'][i], 71.5 * T, (55.5 + i * 1.5) * T, { a: Math.PI, speed: 3.3, look: { look: { body: 'm', outfit: 'robe', robeCol: magiLooks[i].robe, hairStyle: 'headcloth', clothCol: magiLooks[i].clothCol, skin: magiLooks[i].skin, beard: true, beardCol: magiLooks[i].beard } } }));
+  MISSIONS.push({ id: 'magi', title: 'Follow the Star', giver: 'melchior',
+    talk: [['Melchior', 'We have travelled from the East, following a wonderful star.'], ['Caspar', 'It has stopped over Bethlehem, where the King has been born!'], ['Balthazar', 'We bring gifts: gold, frankincense and myrrh. Will you lead us to Him?'], ['You', 'Follow me. It’s at the shepherds’ field in Bethlehem!']],
+    verse: 'When they saw the star, they rejoiced with exceedingly great joy. They came into the house and saw the young child with Mary, his mother, and they fell down and worshiped him.', ref: 'Matthew 2:10-11',
+    steps: [
+      { text: 'Greet the wise men', npc: 'melchior', label: 'Lead the way', do() { for (const id of ['caspar', 'melchior', 'balthazar']) NPC[id].follow = true; say('Caspar', 'Lead on! We will follow you, as we followed the star.'); } },
+      { text: 'Lead the three wise men to the stable in Bethlehem', dest: () => XM.stable, need: ['caspar', 'melchior', 'balthazar'], arrive() { ['caspar', 'melchior', 'balthazar'].forEach((id, i) => { release(id, { x: XM.stable.x - 2 + i * 2, z: XM.stable.z + 1.2 }); NPC[id].a = -Math.PI / 2; NPC[id].model.userData.sit = true; }); say('Melchior', 'We have found Him! Glory to God in the highest!', 5000); vfx.sparkle(XM.stable.x, 2, XM.stable.z, '#fff1c4', 40); } },
+    ], after() { ['caspar', 'melchior', 'balthazar'].forEach((id, i) => { release(id, { x: XM.stable.x - 2 + i * 2, z: XM.stable.z + 1.2 }); NPC[id].a = -Math.PI / 2; NPC[id].model.userData.sit = true; }); } });
+}
 function busStop() { const st = (Wd.busStops || []).slice().sort((a, b) => dist(b, DOORS.inn) - dist(a, DOORS.inn)); return st[0] || DOORS.church; }
 for (const m of MISSIONS) {
   const b = makeBeam('#ffd46b', 1.8, 45); scene.add(b); giverBeams[m.id] = b;
@@ -334,11 +349,11 @@ for (const m of MISSIONS) {
 let M = null;
 const curStep = () => M ? M.def.steps[M.i] : null;
 function startMission(m) { if (RIDES.active) endRides(); M = { def: m, i: 0, data: {}, timer: null }; m.start && m.start(); enterStep(); banner(m.title, 'Mission started', 'start'); }
-function enterStep() { const s = curStep(); M.timer = s.timer || null; s.enter && s.enter(M.data); if (s.timer) toast(`⏱ You have ${s.timer} seconds!`); }
+function enterStep() { const s = curStep(); M.timer = s.timer ? s.timer * (has('patience') ? 1.3 : 1) : null; s.enter && s.enter(M.data); if (s.timer) toast(`⏱ You have ${s.timer} seconds!`); }
 function advance() { M.i++; if (M.i >= M.def.steps.length) completeMission(); else { audio.chime(); enterStep(); } }
 function completeMission() {
   const m = M.def; M = null; done.add(m.id); m.after && m.after();
-  S.grace += 50; saveGame(); audio.passed(); vfx.confetti(P.x, P.z); vfx.sparkle(P.x, 1.5, P.z, '#ffd46b', 30);
+  S.grace += 50; saveGame(); audio.passed(); fruitHint(); vfx.confetti(P.x, P.z); vfx.sparkle(P.x, 1.5, P.z, '#ffd46b', 30);
   banner('MISSION PASSED', '+50 Grace');
   setTimeout(() => modal(`<h2>${m.title}</h2><blockquote>“${m.verse}”<cite>${m.ref} (WEB)</cite></blockquote>`, [{ label: 'Continue', fn: () => { if (done.size === MISSIONS.length) finale(); } }]), 2300);
 }
@@ -347,6 +362,7 @@ function failMission() { const s = curStep(), m = M.def; M = null; s.fail && s.f
 const withPlayer = n => n.riding || n.carried || (!P.car && dist(n, P) < 10);
 function objective() {
   if (!M) {
+    if (EV) return evObjective();
     if (RIDES.active && RIDES.fare) return RIDES.state === 'pickup' ? { text: 'Pick up the person waving 🙋', tgt: RIDES.fare, title: 'Good Neighbour Rides', ride: 1 } : { text: `Drive them to ${RIDES.destName}`, tgt: RIDES.dest, title: 'Good Neighbour Rides', ride: 1 };
     return null;
   }
@@ -394,7 +410,7 @@ function updateRides(dt) {
   } else if (RIDES.state === 'drop') {
     f.x = P.x; f.z = P.z;
     if (dist(P, RIDES.dest) < 9 && sp < 3.5) {
-      S.rides++; S.deeds++; addGrace(10, P); audio.chime();
+      S.rides++; S.deeds++; addGrace(has('goodness') ? 20 : 10, P); audio.chime(); dailyEvent('ride');
       toast(pick(['“God bless you!”', '“You’re a true neighbour!”', '“That was so kind, thank you!”', '“Free? Really? Thank you!”']) + `  (Rides: ${S.rides})`);
       removeFare(); RIDES.state = 'wait'; RIDES.wait = 2.5;
     }
@@ -409,7 +425,7 @@ const NEEDS = [
   { e: '💬', t: 'You spoke a kind, encouraging word. (Proverbs 16:24)' }, { e: '📄', t: 'You helped pick up all his dropped papers.' },
   { e: '😢', t: 'You sat with her and listened. (Romans 12:15)' }, { e: '🔑', t: 'You helped him find his lost keys.' },
 ];
-function helpPed(p) { vfx.sparkle(p.x, 1.6, p.z); toast(p.needy.t); p.needy = null; p.bubble.visible = false; S.deeds++; addGrace(5, p); audio.chime(); }
+function helpPed(p) { vfx.sparkle(p.x, 1.6, p.z); toast(p.needy.t); p.needy = null; p.bubble.visible = false; S.deeds++; addGrace(has('love') ? 10 : 5, p); audio.chime(); dailyEvent('deed'); }
 
 /* ---------------- input ---------------- */
 const keys = {}; let actionQ = false;
@@ -497,6 +513,8 @@ function candidate() {
   const s = curStep();
   if (s && s.npc) { const n = NPC[s.npc]; if (!n.follow && !n.hidden && dist(n, P) < 2.8) return { label: s.label, fn: () => { s.do(M.data); advance(); } }; }
   if (s && s.many && (s.need || []).every(id => withPlayer(NPC[id]))) for (const n of s.many()) if (dist(n, P) < 2.8) return { label: s.label, fn: () => { s.do(n, M.data); if (s.done(M.data)) advance(); } };
+  const ec = evCandidate(); if (ec) return ec;
+  if (XMAS && XM && !S.knelt && dist(P, XM.stable) < 4) return { label: 'Kneel & worship', fn: () => { S.knelt = true; verseCard('For there is born to you today, in David’s city, a Savior, who is Christ the Lord.', 'Luke 2:11', 8000); addGrace(25, P); vfx.sparkle(XM.stable.x, 1.5, XM.stable.z, '#fff1c4', 30); audio.passed(); } };
   for (const p of peds) if (p.needy && !p.down && dist(p, P) < 2.6) return { label: 'Help ' + p.needy.e, fn: () => helpPed(p) };
   for (const c of cars) if (!c.ai && dist(c, P) < 4.3) return c.own ? { label: 'Enter car', fn: () => enterCar(c) } : { label: 'Take car', fn: () => toast(c === coachCar ? '“You shall not steal.” (Exodus 20:15) Ask Coach Paul first! 😄' : '“You shall not steal.” (Exodus 20:15) Use your own blue car! 😄', 3500) };
   for (const c of cars) if (c.ai && dist(c, P) < 3.2) return { label: 'Take car', fn: () => toast('“You shall not steal.” (Exodus 20:15) Use your own blue car! 😄', 3500) };
@@ -524,12 +542,12 @@ function updatePlayerFoot(dt, iv) {
   if (mag > 0.1) {
     const fx = Math.cos(cam.yaw), fz = Math.sin(cam.yaw), rx = -fz, rz = fx;
     let mx = fx * -iv.y + rx * iv.x, mz = fz * -iv.y + rz * iv.x; const ml = Math.hypot(mx, mz) || 1; mx /= ml; mz /= ml;
-    sp = (iv.run ? 7.6 : 4.3) * (joy.id !== null ? Math.max(0.45, mag) : 1);
+    sp = (iv.run ? 7.6 : 4.3) * (joy.id !== null ? Math.max(0.45, mag) : 1) * (has('joy') ? 1.2 : 1);
     const ta = Math.atan2(mz, mx); P.a += clamp(angDiff(ta, P.a), -12 * dt, 12 * dt);
     moveEnt(P, mx * sp * dt, mz * sp * dt, 0.38);
     if (P.y === 0) { P.stepT = (P.stepT || 0) - dt * sp; if (P.stepT <= 0) { audio.step(); P.stepT = 1.6; } }
   }
-  P.speed = sp;
+  P.speed = sp; distAcc.walk += sp * dt; if (distAcc.walk > 25) { dailyEvent('walk', Math.floor(distAcc.walk)); distAcc.walk = 0; }
   P.vy -= 15 * dt; P.y = Math.max(0, P.y + P.vy * dt); if (P.y === 0) P.vy = 0;
   for (const c of cars) for (const k of circles(c)) { const d = Math.hypot(P.x - k.x, P.z - k.z); if (d < 1.5 && d > 0.001) moveEnt(P, (P.x - k.x) / d * (1.5 - d), (P.z - k.z) / d * (1.5 - d), 0.38); }
 }
@@ -538,12 +556,13 @@ function updatePlayerCar(dt, iv) {
   const fx = Math.cos(c.a), fz = Math.sin(c.a), rx = -fz, rz = fx;
   let fwd = c.vx * fx + c.vz * fz, lat = c.vx * rx + c.vz * rz;
   const thr = -iv.y, steerIn = iv.x, hb = iv.brake;
-  if (thr > 0.05) { if (fwd < -0.5) fwd += 22 * dt * thr; else fwd += 11 * thr * dt * Math.max(0.15, 1 - fwd / 34); }
-  else if (thr < -0.05) { if (fwd > 0.5) fwd -= 24 * dt * -thr; else fwd = Math.max(-10, fwd - 7 * dt * -thr); }
+  const SC = has('self');
+  if (thr > 0.05) { if (fwd < -0.5) fwd += 22 * dt * thr; else fwd += 11 * thr * dt * Math.max(0.15, 1 - fwd / (SC ? 38 : 34)); }
+  else if (thr < -0.05) { if (fwd > 0.5) fwd -= (SC ? 31 : 24) * dt * -thr; else fwd = Math.max(-10, fwd - 7 * dt * -thr); }
   else { fwd -= fwd * 0.3 * dt; fwd -= Math.sign(fwd) * Math.min(Math.abs(fwd), 1.4 * dt); }
   if (hb) fwd -= fwd * 2.2 * dt;
   const slip = Math.abs(lat);
-  lat *= Math.exp(-(hb ? 1.4 : 9) * dt);
+  lat *= Math.exp(-(hb ? 1.4 : SC ? 13 : 9) * dt);
   const skidding = (slip > 2.2 && Math.abs(fwd) > 5) || (hb && Math.abs(fwd) > 6) || (thr < -0.05 && fwd > 11);
   audio.screech(skidding ? Math.min(1, (slip + Math.abs(fwd) * 0.1) / 8) : 0);
   c.fxT -= dt;
@@ -572,11 +591,12 @@ function updatePlayerCar(dt, iv) {
         const nx = (a.x - b.x) / d, nz = (a.z - b.z) / d, pen = 2.1 - d;
         if (!carBlocked(c.x + nx * pen, c.z + nz * pen, c.a, c.len)) { c.x += nx * pen; c.z += nz * pen; }
         const vn = vx * nx + vz * nz; if (vn < 0) { vx -= 1.4 * vn * nx; vz -= 1.4 * vn * nz; }
-        if (sp0 > 6 && crashCool <= 0) { audio.bump(); cam.shake = 0.7; crashCool = 2; if (o.ai) { S.grace = Math.max(0, S.grace - 2); toast('Crash! −2 Grace. Love your neighbour: drive gently.', 2400); } }
+        if (sp0 > 6 && crashCool <= 0) { audio.bump(); cam.shake = 0.7; crashCool = 2; if (o.ai) { toast(`Crash!${penalty(2)} Love your neighbour: drive gently.`, 2400); } }
       }
     }
   }
   c.vx = vx; c.vz = vz; P.speed = fwd; P.x = c.x; P.z = c.z; P.a = c.a;
+  distAcc.drive += Math.abs(fwd) * dt; if (distAcc.drive > 50) { dailyEvent('drive', Math.floor(distAcc.drive)); distAcc.drive = 0; }
   const acc = (fwd - c.prevFwd) / Math.max(dt, 0.001); c.prevFwd = fwd;
   c.pitch += (clamp(acc * 0.005, -0.06, 0.045) - c.pitch) * Math.min(1, dt * 6);
   c.roll += (clamp(-c.steer * Math.abs(fwd) * 0.0045 - lat * 0.01, -0.07, 0.07) - c.roll) * Math.min(1, dt * 6);
@@ -643,7 +663,7 @@ function updatePeds(dt) {
       const d = dist(p, pc);
       if (d < 9) { p.a = Math.atan2(p.z - pc.z, p.x - pc.x) + (Math.random() - 0.5) * 0.6; p.mv = true; p.t = 1; spd = p.kind === 'ped' ? 5.5 : 3.5; }
       if (d < 2.4 && p.kind === 'ped') {
-        if (psp > 4.5) { p.down = 2.6; poseLying(p.model, true); if (crashCool <= 0) { S.grace = Math.max(0, S.grace - 3); crashCool = 2; toast('They’re OK, but that was close! −3 Grace. Stay off the sidewalk.', 2600); audio.bump(); } }
+        if (psp > 4.5) { p.down = 2.6; poseLying(p.model, true); if (crashCool <= 0) { crashCool = 2; toast(`They’re OK, but that was close!${penalty(3)} Stay off the sidewalk.`, 2600); audio.bump(); } }
         const nx = p.x + (p.x - pc.x) / d * 1.8, nz = p.z + (p.z - pc.z) / d * 1.8; if (pedOK(nx, nz, p.kind)) { p.x = nx; p.z = nz; }
       }
     }
@@ -655,8 +675,8 @@ function updatePeds(dt) {
   }
   needyT -= dt;
   if (needyT <= 0) {
-    needyT = 4;
-    if (peds.filter(p => p.needy).length < 6) {
+    needyT = has('kindness') ? 2.5 : 4;
+    if (peds.filter(p => p.needy).length < (has('kindness') ? 10 : 6)) {
       const c = peds.filter(p => p.kind === 'ped' && !p.needy && !p.down && dist(p, P) > 35 && dist(p, P) < 140);
       if (c.length) { const p = pick(c); p.needy = pick(NEEDS); if (!p.bubble) { p.bubble = makeBubble(p.needy.e); p.bubble.position.y = 2.9; p.model.add(p.bubble); } else setBubble(p.bubble, p.needy.e); p.bubble.visible = true; }
     }
@@ -682,7 +702,7 @@ function updateNPCs(dt) {
   const sh = NPC.sheep;
   if (M && M.def.id === 'sheep' && !sh.follow && !sh.hidden) {
     let spd = 0.8;
-    if (P.car && dist(P.car, sh) < 16) { sh.a = Math.atan2(sh.z - P.car.z, sh.x - P.car.x); spd = 5; if (!sheepHint) { sheepHint = true; toast('She’s scared of the car! Get out and walk to her.'); } }
+    if (P.car && dist(P.car, sh) < 16 && !has('peace')) { sh.a = Math.atan2(sh.z - P.car.z, sh.x - P.car.x); spd = 5; if (!sheepHint) { sheepHint = true; toast('She’s scared of the car! Get out and walk to her.'); } }
     else if (Math.random() < 0.01) sh.a = Math.random() * 6.28;
     if (moveEnt(sh, Math.cos(sh.a) * spd * dt, Math.sin(sh.a) * spd * dt, 0.5)) sh.a += 2.2; sh.mv = spd;
   }
@@ -691,7 +711,7 @@ function updateNPCs(dt) {
   if (M && M.def.id === 'jonah' && M.i === 0 && !J.hidden) {
     const d = dist(J, P), t = performance.now() / 1000;
     if (d < 30) {
-      const spd = P.car ? 7.8 : d < 7 ? 6.7 : 5.2; let a = Math.atan2(J.z - P.z, J.x - P.x) + Math.sin(t * 1.3) * 0.5, moved = false;
+      const spd = (P.car ? 7.8 : d < 7 ? 6.7 : 5.2) * (has('peace') ? 0.85 : 1); let a = Math.atan2(J.z - P.z, J.x - P.x) + Math.sin(t * 1.3) * 0.5, moved = false;
       for (const da of [0, 0.7, -0.7, 1.4, -1.4, 2.2, -2.2]) { const nx = J.x + Math.cos(a + da) * spd * dt, nz = J.z + Math.sin(a + da) * spd * dt; if (!blocked(nx, nz, 0.35)) { J.x = nx; J.z = nz; J.a = a + da; moved = true; break; } }
       J.mv = moved ? spd : 0; if (d < 12 && Math.random() < 0.004) say('Jonah', pick(['You’ll never catch me!', 'I’m not going to Nineveh!', 'Leave me alone!']), 1600);
     }
@@ -726,7 +746,7 @@ function updateScrolls(t) {
     if (scrollsGot.has(s.i)) continue;
     s.m.rotation.y = t * 1.6; s.m.position.y = 1.3 + Math.sin(t * 2 + s.i) * 0.25;
     if (dist(s, P) < (P.car ? 4 : 2.2)) {
-      scrollsGot.add(s.i); s.m.visible = false; audio.chime();
+      scrollsGot.add(s.i); s.m.visible = false; audio.chime(); dailyEvent('scroll');
       const [v, r] = SCROLL_VERSES[s.i];
       banner(`SCROLL ${scrollsGot.size}/12`, 'Hidden scroll found');
       verseCard(v, r);
@@ -742,7 +762,7 @@ function update(dt, t) {
   crashCool -= dt;
   lightT += dt; const ph = lightPhase(lightT); if (ph !== phase) { phase = ph; setLights(Wd, phase); }
   for (const c of cars) if (c.ai) updateAI(c, dt);
-  updatePeds(dt); updateNPCs(dt); updateMissions(dt); updateRides(dt); updateScrolls(t);
+  updatePeds(dt); updateNPCs(dt); updateMissions(dt); updateRides(dt); updateScrolls(t); updateEvents(dt); updateChurch(dt);
   cand = candidate();
   if (actionQ) { actionQ = false; if (cand) cand.fn(); }
   if (settings.time === 'cycle') hour = (hour + dt * (2 / 60)) % 24;
@@ -754,7 +774,7 @@ function update(dt, t) {
   updateTut(dt);
 }
 let curDistrict = null, areaTimer = 0;
-function updateDistrict() { const d = districtAt(P.x, P.z); if (d !== curDistrict) { curDistrict = d; const el = $('area'); el.innerHTML = `<b>${d}</b><span>${DISTRICT_SUB[d] || ''}</span>`; el.classList.add('on'); clearTimeout(areaTimer); areaTimer = setTimeout(() => el.classList.remove('on'), 3500); } }
+function updateDistrict() { const d = districtAt(P.x, P.z); if (d !== curDistrict) { curDistrict = d; dailyEvent('district', 1, d); const el = $('area'); el.innerHTML = `<b>${d}</b><span>${DISTRICT_SUB[d] || ''}</span>`; el.classList.add('on'); clearTimeout(areaTimer); areaTimer = setTimeout(() => el.classList.remove('on'), 3500); } }
 let tutT = 0;
 const TUT = [
   () => isTouch ? 'Drag your left thumb to walk. Your blue car ■ is parked just ahead.' : 'Use W A S D to walk. Your blue car ■ is parked just ahead.',
@@ -802,7 +822,7 @@ function syncVisuals(dt, t) {
     n.model.position.set(n.x, 0.18 + (n.y || 0), n.z); n.model.rotation.y = -n.a; if (n.sit !== undefined && n.model.userData.sit === false && n.sit) n.sit = false;
     if (n.kind === 'person' && n.pose !== 'lying') animatePerson(n.model, n.mv, dt);
     let bub = null;
-    if (n.owed) bub = ['💰']; else if (n.vendE && M && M.def.id === 'feast' && !n.bought) bub = [n.vendE];
+    if (n.evE) bub = [n.evE, '#ffc9bd']; else if (n.owed) bub = ['💰']; else if (n.vendE && M && M.def.id === 'feast' && !n.bought) bub = [n.vendE];
     if (bub) { } else if (n.hungry) bub = ['🍽️']; else if (n.sick) bub = ['🤒']; else if (n.happy) bub = ['😊'];
     else if (showGiver && MISSIONS.some(m => m.giver === n.id && !done.has(m.id))) bub = ['⭐', '#ffd46b'];
     n.bubble.visible = !!bub; if (bub && n.bubble.userData.e !== bub[0]) { setBubble(n.bubble, bub[0], bub[1]); n.bubble.userData.e = bub[0]; }
@@ -925,6 +945,8 @@ function drawRadar(ob) {
   };
   const blip = (p, col, r, edge, shape) => { const q = toR(p, edge); if (!q) return; rctx.fillStyle = '#000'; rctx.beginPath(); rctx.arc(q[0], q[1], r + 1.6, 0, 7); rctx.fill(); rctx.fillStyle = col; rctx.beginPath(); if (shape === 'sq') rctx.rect(q[0] - r, q[1] - r, r * 2, r * 2); else rctx.arc(q[0], q[1], r, 0, 7); rctx.fill(); };
   for (const p of peds) if (p.needy) blip(p, '#ff9f43', 2.6, false);
+  if (has('faith')) for (const sc of scrolls) if (!scrollsGot.has(sc.i)) blip(sc, '#fff1c4', 3, false);
+  if (XMAS && XM) blip(XM.stable, '#fff6d8', 3.5, true);
   if (!M) for (const m of MISSIONS) if (!done.has(m.id)) blip(NPC[m.giver], '#ffd46b', 5, true);
   if (!P.car) { blip(myCar, '#3a86ff', 3.6, true, 'sq'); }
   if (ob && ob.next) blip(ob.next, '#9fdcff', 3, true);
@@ -941,6 +963,7 @@ const _t = {}; const setHTML = (id, h) => { if (_t[id] !== h) { _t[id] = h; $(id
 const show = (id, on) => $(id).classList.toggle('hide', !on);
 function hud(ob) {
   setHTML('grace', S.grace); setHTML('mdone', `${done.size}/${MISSIONS.length}`); setHTML('scr', `${scrollsGot.size}/12`);
+  if (S.daily) { setHTML('dcount', `${S.daily.list.filter(c => c.done).length}/3`); setHTML('dstreak', S.daily.streak || 0); }
   const hh = Math.floor(hour), mm = Math.floor((hour - hh) * 60);
   setHTML('clock', `${hh % 12 || 12}:${String(mm).padStart(2, '0')} ${hh < 12 ? 'AM' : 'PM'}`);
   if (ob) setHTML('obj', `<span class="t">${ob.title}</span>${ob.text}${M && M.timer != null ? ` <span class="tm">⏱ ${Math.ceil(M.timer)}s</span>` : ''}`);
@@ -957,7 +980,7 @@ function hud(ob) {
 function title() {
   const prog = done.size || S.grace;
   modal(`<div class="logo">KINGDOM<br>STREETS</div><p class="sub">An open-world city where every mission is an act of kindness.</p>
-  <ul class="how"><li>⭐ Walk or drive into a <b>gold beam</b> to start a story mission (12 to complete) across 9 Bible-city districts</li><li>🙏 Help people with a <b>bubble</b> over their head</li><li>📜 Find 12 <b>hidden scrolls</b> around the city</li><li>🚗 Your <b>blue car</b> is parked outside Kingdom Church. Press 🚕 inside it for Good Neighbour Rides</li>
+  <ul class="how"><li>⭐ Walk or drive into a <b>gold beam</b> to start a story mission (${MISSIONS.length} to complete) across 9 Bible-city districts</li><li>🙏 Help people with a <b>bubble</b> over their head</li><li>📜 Find 12 <b>hidden scrolls</b> around the city</li><li>🚗 Your <b>blue car</b> is parked outside Kingdom Church. Press 🚕 inside it for Good Neighbour Rides</li>
   ${isTouch ? '<li>👆 Left thumb: move/drive · Right thumb: look around · Big button: act</li>' : '<li>⌨️ WASD move/drive · Mouse drag look · E act · Space jump/brake · Shift run · T rides · R radio · H horn · Esc menu</li>'}</ul>`,
     [{ label: prog ? 'Continue' : 'Play', fn: () => { playing = true; audio.init(); document.body.classList.add('playing'); if (!S.look) setTimeout(() => openCreator(true), 1900); } }, ...(prog ? [{ label: 'New game', ghost: true, keep: true, fn: confirmNew }] : [])], { cls: 'title' });
 }
@@ -968,20 +991,23 @@ function pauseMenu() {
   const tb = ['cycle', 'day', 'night'].map(q => `<button class="chip${settings.time === q ? ' on' : ''}" data-t="${q}">${q}</button>`).join('');
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
   modal(`<h2>Paused</h2>
-    <div class="stats"><div><b>${S.grace}</b>Grace</div><div><b>${done.size}/${MISSIONS.length}</b>Missions</div><div><b>${scrollsGot.size}/12</b>Scrolls</div><div><b>${S.deeds}</b>Deeds</div><div><b>${S.rides}</b>Rides</div></div>
+    <div class="stats"><div><b>${S.grace}</b>Grace</div><div><b>${S.emergencies || 0}</b>Rescues</div><div><b>${done.size}/${MISSIONS.length}</b>Missions</div><div><b>${scrollsGot.size}/12</b>Scrolls</div><div><b>${S.deeds}</b>Deeds</div><div><b>${S.rides}</b>Rides</div></div>
     <div class="row"><span>Graphics</span><div>${qb}</div></div>
     <div class="row"><span>Time of day</span><div>${tb}</div></div>
     <div class="row"><span>Sound</span><div><button class="chip${settings.sound ? ' on' : ''}" id="sndT">${settings.sound ? 'on' : 'off'}</button></div></div>
+    <div class="row"><span>Christmas</span><div><button class="chip${XMAS ? ' on' : ''}" id="xmT">${XMAS ? 'on' : 'off'}</button>${XMAS ? `<button class="chip${settings.snow ? ' on' : ''}" id="snT">snow ${settings.snow ? 'on' : 'off'}</button>` : ''}</div></div>
     <div class="row"><span>Music volume</span><div><input type="range" id="musV" min="0" max="1" step="0.05" value="${settings.music}" aria-label="Music volume"></div></div>
     <div class="row"><span>Music on foot</span><div><button class="chip${settings.footMusic ? ' on' : ''}" id="footT">${settings.footMusic ? 'on' : 'off'}</button></div></div>
     <div class="row"><span>Car radio</span><div>${STATIONS.map(st => `<button class="chip${audio.station === st.id ? ' on' : ''}" data-st="${st.id}">${st.id === 'off' ? 'Off' : st.name}</button>`).join('')}</div></div>
     <p class="small">${installEvt ? '<button class="chip on" id="inst">Install as app</button>' : ios ? 'To install: tap Share, then “Add to Home Screen”.' : 'Tip: use your browser’s “Install app” option to add Kingdom Streets to your home screen.'}</p>`,
-    [{ label: 'Resume' }, { label: '👤 Edit character', ghost: true, keep: true, fn: () => { closeModal(); openCreator(false); } }, { label: 'New game', ghost: true, keep: true, fn: confirmNew }], { cls: 'menu' });
+    [{ label: 'Resume' }, { label: '🍇 Fruit of the Spirit', ghost: true, keep: true, fn: fruitMenu }, { label: '📅 Daily', ghost: true, keep: true, fn: dailyMenu }, { label: '👤 Edit character', ghost: true, keep: true, fn: () => { closeModal(); openCreator(false); } }, { label: 'New game', ghost: true, keep: true, fn: confirmNew }], { cls: 'menu' });
   const card = $('card');
   card.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { if (settings.quality === b.dataset.q) return; settings.quality = b.dataset.q; store.set('ks-settings', settings); saveGame(); location.reload(); });
   card.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { settings.time = b.dataset.t; store.set('ks-settings', settings); if (settings.time === 'day') hour = 11; if (settings.time === 'night') hour = 22; pauseMenu(); });
   $('sndT').onclick = () => { settings.sound = !settings.sound; audio.setMuted(!settings.sound); store.set('ks-settings', settings); pauseMenu(); };
   card.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { audio.station = b.dataset.st; audio.radioOn = audio.station !== 'off'; settings.station = audio.station; store.set('ks-settings', settings); pauseMenu(); });
+  $('xmT').onclick = () => { settings.xmas = !XMAS; store.set('ks-settings', settings); saveGame(); location.reload(); };
+  const snT = $('snT'); if (snT) snT.onclick = () => { settings.snow = !settings.snow; store.set('ks-settings', settings); pauseMenu(); };
   $('musV').oninput = e => { settings.music = +e.target.value; audio.setMusicVol(settings.music); store.set('ks-settings', settings); };
   $('footT').onclick = () => { settings.footMusic = !settings.footMusic; audio.footMusic = settings.footMusic; store.set('ks-settings', settings); pauseMenu(); };
   const ib = $('inst'); if (ib) ib.onclick = async () => { installEvt.prompt(); installEvt = null; };
@@ -1014,6 +1040,142 @@ function renderCreator() {
 function closeCreator() { creating = false; paused = false; document.body.classList.remove('creating'); $('creator').classList.add('hide'); if (!S.look) S.look = playerLook(); saveGame(); cam.lastDrag = -99; cam.yaw = P.a + Math.PI; if (creatorFirst) say('', `Welcome to Kingdom Streets${S.name ? ', ' + S.name : ''}! Your blue car is parked just ahead.`, 4500); }
 document.addEventListener('visibilitychange', () => { if (document.hidden && playing && !paused) pauseMenu(); });
 
+/* ---------------- penalties & Fruit of the Spirit ---------------- */
+function penalty(n) { if (has('gentleness')) return ''; S.grace = Math.max(0, S.grace - n); return ` −${n} Grace.`; }
+const FRUITS = [
+  { id: 'love', name: 'Love', e: '❤️', cost: 40, d: 'Helping people earns double Grace, including street emergencies.' },
+  { id: 'joy', name: 'Joy', e: '😄', cost: 50, d: 'Walk and run 20% faster.' },
+  { id: 'peace', name: 'Peace', e: '🕊️', cost: 60, d: 'Frightened animals stay calm and runaways slow down.' },
+  { id: 'patience', name: 'Patience', e: '⏳', cost: 75, d: '30% more time on timed missions and emergencies.' },
+  { id: 'kindness', name: 'Kindness', e: '🤝', cost: 90, d: 'More people around the city ask for your help.' },
+  { id: 'goodness', name: 'Goodness', e: '🌟', cost: 110, d: 'Good Neighbour Rides earn double Grace.' },
+  { id: 'faith', name: 'Faithfulness', e: '📜', cost: 130, d: 'Hidden scrolls appear on your radar.' },
+  { id: 'gentleness', name: 'Gentleness', e: '🌿', cost: 150, d: 'Never lose Grace for bumps and near-misses.' },
+  { id: 'self', name: 'Self-control', e: '🎯', cost: 175, d: 'Sharper steering, stronger brakes and a higher top speed.' },
+];
+let fruitHinted = false;
+function fruitHint() { const c = FRUITS.find(f => !has(f.id) && S.grace >= f.cost); if (c && !fruitHinted) { fruitHinted = true; setTimeout(() => toast(`🍇 You can unlock the Fruit of ${c.name}! Open the ☰ menu.`, 4500), 3000); } }
+function fruitMenu() {
+  const cards = FRUITS.map(f => { const own = has(f.id), can = S.grace >= f.cost; return `<div class="fruit${own ? ' own' : ''}"><div class="fe">${f.e}</div><div class="ft"><b>${f.name}</b><span>${f.d}</span></div>${own ? '<em>Unlocked</em>' : `<button class="chip${can ? ' on' : ''}" data-f="${f.id}" ${can ? '' : 'disabled'}>✝ ${f.cost}</button>`}</div>`; }).join('');
+  modal(`<h2>Fruit of the Spirit</h2><p class="small">Spend Grace to grow in character. Each fruit gives you a new ability. You have <b style="color:#ffd46b">✝ ${S.grace}</b>.</p><div class="fruits">${cards}</div><blockquote>“But the fruit of the Spirit is love, joy, peace, patience, kindness, goodness, faith, gentleness, and self-control.”<cite>Galatians 5:22-23 (WEB)</cite></blockquote>`, [{ label: 'Back', keep: true, fn: pauseMenu }], { cls: 'menu' });
+  $('card').querySelectorAll('[data-f]').forEach(b => b.onclick = () => { const f = FRUITS.find(x => x.id === b.dataset.f); if (S.grace < f.cost || has(f.id)) return; S.grace -= f.cost; S.fruits.push(f.id); saveGame(); audio.passed(); fruitMenu(); });
+}
+
+/* ---------------- daily challenges ---------------- */
+const DAILY_POOL = [
+  { id: 'help', t: 'Help 4 people with a bubble', g: 4, ev: 'deed' }, { id: 'emerg', t: 'Respond to 2 street emergencies', g: 2, ev: 'emergency' },
+  { id: 'rides', t: 'Give 2 Good Neighbour rides', g: 2, ev: 'ride' }, { id: 'drive', t: 'Drive 3 km', g: 3000, ev: 'drive', km: 1 },
+  { id: 'walk', t: 'Walk 800 m', g: 800, ev: 'walk', km: 1 }, { id: 'districts', t: 'Visit 4 different districts', g: 4, ev: 'district' },
+  { id: 'verse', t: 'Read the verse of the day', g: 1, ev: 'verse' }, { id: 'scroll', t: 'Find a hidden scroll', g: 1, ev: 'scroll' },
+];
+const EXTRA_VERSES = [['This is the day that Yahweh has made. We will rejoice and be glad in it!', 'Psalm 118:24'], ['Cast all your worries on him, because he cares for you.', '1 Peter 5:7'], ['The joy of Yahweh is your strength.', 'Nehemiah 8:10'], ['Love your neighbor as yourself.', 'Mark 12:31'], ['Whatever you do, work heartily, as for the Lord.', 'Colossians 3:23'], ['Be still, and know that I am God.', 'Psalm 46:10'], ['Each one should give as he has determined in his heart; not grudgingly, or under compulsion; for God loves a cheerful giver.', '2 Corinthians 9:7']];
+const distAcc = { drive: 0, walk: 0 };
+const dstr = d => d.toLocaleDateString('en-CA');
+function seeded(str) { let h = 2166136261; for (const c of str) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return ((h >>> 0) % 10000) / 10000; }; }
+function ensureDaily() {
+  const d = dstr(new Date()); if (S.daily && S.daily.date === d) return;
+  const r = seeded(d), pool = DAILY_POOL.filter(x => x.id !== 'scroll' || scrollsGot.size < 12), picks = [];
+  while (picks.length < 3) { const c = pool[Math.floor(r() * pool.length)]; if (!picks.includes(c)) picks.push(c); }
+  const prev = S.daily || {}, y = dstr(new Date(Date.now() - 864e5));
+  const allV = [...SCROLL_VERSES, ...EXTRA_VERSES];
+  S.daily = { date: d, list: picks.map(p => ({ id: p.id, p: 0, done: false })), seen: [], streak: (prev.last === y || prev.last === d) ? (prev.streak || 0) : 0, last: prev.last || null, all: false, verse: allV[Math.floor(r() * allV.length)] };
+  saveGame();
+}
+function dailyEvent(ev, amt = 1, key) {
+  ensureDaily(); const D = S.daily;
+  for (const c of D.list) {
+    const def = DAILY_POOL.find(x => x.id === c.id); if (def.ev !== ev || c.done) continue;
+    if (ev === 'district') { if (D.seen.includes(key)) continue; D.seen.push(key); }
+    c.p = Math.min(def.g, c.p + amt);
+    if (c.p >= def.g) { c.done = true; addGrace(20); toast(`📅 Daily challenge complete: ${def.t}! +20 Grace`, 3500); audio.chime(); }
+  }
+  if (!D.all && D.list.every(c => c.done)) { D.all = true; const y = dstr(new Date(Date.now() - 864e5)); D.streak = D.last === y ? (D.streak || 0) + 1 : 1; D.last = D.date; addGrace(50); banner('DAILY COMPLETE', `🔥 ${D.streak}-day streak · +50 Grace`); audio.passed(); fruitHint(); }
+}
+function dailyMenu() {
+  ensureDaily(); const D = S.daily;
+  const rows = D.list.map(c => { const def = DAILY_POOL.find(x => x.id === c.id), pc = Math.round(c.p / def.g * 100), val = def.km ? `${(c.p / 1000).toFixed(1)} / ${def.g / 1000} km` : `${c.p} / ${def.g}`; return `<div class="dch${c.done ? ' done' : ''}"><div><b>${c.done ? '✅ ' : ''}${def.t}</b><span>${val}</span></div><i><u style="width:${pc}%"></u></i></div>`; }).join('');
+  modal(`<h2>Daily Challenges</h2><p class="small">Complete all three for a <b>+50 Grace</b> bonus and keep your streak alive. Each one gives +20. They reset at midnight.</p><div class="streak">🔥 <b>${D.streak || 0}</b>-day streak</div>${rows}<div class="kicker" style="margin-top:14px">Verse of the day</div><blockquote>“${D.verse[0]}”<cite>${D.verse[1]} (WEB)</cite></blockquote>`, [{ label: 'Back to menu', ghost: true, keep: true, fn: () => playing ? pauseMenu() : closeModal() }, { label: 'Close', fn: () => { } }], { cls: 'menu' });
+  dailyEvent('verse');
+}
+$('dailyPill').addEventListener('click', () => { if (playing && !paused) dailyMenu(); });
+
+/* ---------------- street emergencies ---------------- */
+let EV = null, evCool = 25;
+const EVN = [mkNPC('evA', '', 0, 0, { hidden: true, tag: false }), mkNPC('evB', '', 0, 0, { hidden: true, tag: false })];
+function reskin(n, look, name) {
+  scene.remove(n.model); disposeHuman(n.model); const m = makePerson(look); scene.add(m); n.model = m; n.name = name;
+  n.label = makeLabel(name, 0.4); n.label.position.y = 2.3; m.add(n.label);
+  n.bubble = makeBubble('⭐', '#ffd46b'); n.bubble.position.y = 3.0; n.bubble.visible = false; m.add(n.bubble);
+  n.hidden = false; n.follow = n.riding = n.carried = false; n.pose = 'stand'; n.evE = null; n.speed = 3.2;
+}
+const FIRST = ['Grace', 'Daniel', 'Esther', 'Samuel', 'Priscilla', 'Tobi', 'Ngozi', 'Ahmed', 'Mei', 'Lucas', 'Amara', 'Joel', 'Hannah', 'Kofi'];
+const evTypes = ['fallen', 'lost', 'breakdown', 'fire', 'spill'];
+function evSpot(minD, maxD, from = P) { const giv = MISSIONS.filter(m => !done.has(m.id)).map(m => NPC[m.giver]); const c = CURBS.filter(p => { const d = dist(p, from); return d > minD && d < maxD && giv.every(g => dist(g, p) > 25); }); return c.length ? pick(c) : null; }
+function spawnEmergency() {
+  const type = pick(evTypes), A = evSpot(50, 130); if (!A) return;
+  const [a, b] = EVN, nm = pick(FIRST), time = 80 * (has('patience') ? 1.3 : 1);
+  EV = { type, t: time, stage: 0, items: [], extra: [], where: districtAt(A.x, A.z) };
+  if (type === 'fallen') { reskin(a, { look: { body: Math.random() < 0.5 ? 'm' : 'f', hair: '#d9d9d9' } }, nm); a.x = A.x; a.z = A.z; a.pose = 'lying'; poseLying(a.model, true); a.evE = '🤕'; EV.desc = `An elderly person has fallen in ${EV.where}`; }
+  if (type === 'lost') { reskin(a, { kid: true }, 'Lost child'); a.x = A.x; a.z = A.z; a.evE = '😢'; const B = evSpot(60, 120, A) || evSpot(30, 200, A); reskin(b, {}, nm + ' (parent)'); b.x = B.x; b.z = B.z; b.evE = '😟'; EV.desc = `A child is lost in ${EV.where}`; }
+  if (type === 'breakdown') { reskin(a, {}, nm); const vert = Math.floor(A.x / T) % 12 === 2 || Math.floor(A.x / T) % 12 === 11; const c = addCar({ x: A.x, z: A.z, a: vert ? Math.PI / 2 : 0, col: pick(CARCOLS), type: pick(['sedan', 'hatch', 'van']), parked: true }); EV.car = c; a.x = A.x + (vert ? 1.8 : 0); a.z = A.z + (vert ? 0 : 1.8); a.evE = '🔧'; EV.desc = `A car has broken down in ${EV.where}`; }
+  if (type === 'fire') { reskin(a, {}, nm); a.x = A.x + 2.5; a.z = A.z; a.evE = '🔥'; EV.fire = { x: A.x, z: A.z }; const g = new THREE.Group(); g.position.set(A.x, 0.18, A.z); const bin = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.34, 1, 12), new THREE.MeshStandardMaterial({ color: '#2f5d3a' })); bin.position.y = 0.5; g.add(bin); for (let i = 0; i < 4; i++) { const f = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: i % 2 ? '#ff7b00' : '#ffcf3a', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); f.position.set((Math.random() - 0.5) * 0.4, 1.2 + i * 0.25, (Math.random() - 0.5) * 0.4); f.scale.setScalar(1.2); g.add(f); } scene.add(g); EV.extra.push(g); EV.fireG = g; EV.desc = `A fire has started in ${EV.where}`; }
+  if (type === 'spill') { reskin(a, { look: { body: 'f', basket: true } }, nm); a.x = A.x; a.z = A.z; a.evE = '🛍️'; for (let i = 0; i < 4; i++) { const ang = Math.random() * 6.28, r = 2.5 + Math.random() * 3; const x = A.x + Math.cos(ang) * r, z = A.z + Math.sin(ang) * r; if (blocked(x, z, 0.3)) { i--; continue; } const m = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), new THREE.MeshStandardMaterial({ color: pick(['#e63946', '#f77f00', '#ffd60a', '#6a994e']), emissive: '#332200', emissiveIntensity: 0.4 })); m.position.set(x, 0.35, z); scene.add(m); EV.items.push({ x, z, m, got: false }); } EV.desc = `Someone dropped their shopping in ${EV.where}`; }
+  audio.alert(); banner('STREET EMERGENCY', EV.desc, 'fail'); toast(`⚠️ ${EV.desc}. Follow the marker!`, 3500);
+}
+function endEmergency(ok) {
+  const [a, b] = EVN;
+  if (ok) { const amt = has('love') ? 40 : 20; S.emergencies = (S.emergencies || 0) + 1; S.deeds++; addGrace(amt, P); vfx.sparkle(P.x, 1.6, P.z); audio.passed(); banner('RESCUE COMPLETE', `+${amt} Grace`); dailyEvent('emergency'); }
+  else toast('Someone else stepped in to help this time. Keep your eyes open!', 3500);
+  setTimeout(() => { for (const n of EVN) { n.hidden = true; n.evE = null; n.follow = n.riding = false; } }, ok ? 4000 : 0);
+  if (EV.car) { const c = EV.car; setTimeout(() => { scene.remove(c.m); const i = cars.indexOf(c); if (i >= 0) cars.splice(i, 1); }, ok ? 4000 : 0); }
+  for (const g of EV.extra) scene.remove(g); for (const it of EV.items) scene.remove(it.m);
+  EV = null; evCool = 45 + Math.random() * 35;
+}
+function updateEvents(dt) {
+  if (!EV) { if (!M && !RIDES.active && S.tut >= 3 && !cine) { evCool -= dt; if (evCool <= 0) spawnEmergency(); } return; }
+  if (M) { endEmergency(false); return; }
+  EV.t -= dt; if (EV.t <= 0) { endEmergency(false); return; }
+  const [a, b] = EVN;
+  if (EV.type === 'fire' && EV.fireG) { EV.fireG.children.forEach((f, i) => { if (f.isSprite) { const s = 1 + Math.sin(performance.now() / 80 + i) * 0.3; f.scale.setScalar(s * 1.3); } }); if (Math.random() < 0.3) vfx.smoke(EV.fire.x, EV.fire.z, 1.4); }
+  if (EV.type === 'breakdown' && EV.car && Math.random() < 0.25) { const c = EV.car; vfx.smoke(c.x + Math.cos(c.a) * 2, c.z + Math.sin(c.a) * 2, 1); }
+  if (EV.type === 'lost' && EV.stage === 1 && dist(P, b) < 7 && withPlayer(a)) { a.follow = false; a.riding = false; a.x = b.x + 1; a.z = b.z; a.evE = '😊'; b.evE = '😊'; say(b.name, 'My child! Thank you, thank you so much!'); endEmergency(true); return; }
+  if (EV.type === 'spill') for (const it of EV.items) if (!it.got && dist(P, it) < (P.car ? 0 : 1.7)) { it.got = true; it.m.visible = false; audio.pickup(); }
+}
+function evCandidate() {
+  if (!EV || P.car) return null; const [a, b] = EVN;
+  if (EV.type === 'fallen' && dist(P, a) < 2.8) return { label: 'Help up', fn: () => { poseLying(a.model, false); a.pose = 'stand'; a.evE = '😊'; say(a.name, 'Thank you! I tripped on the kerb. God bless you.'); endEmergency(true); } };
+  if (EV.type === 'lost' && EV.stage === 0 && dist(P, a) < 2.8) return { label: 'Comfort', fn: () => { EV.stage = 1; a.follow = true; a.speed = 3.4; a.evE = '🙂'; say('Lost child', 'I can’t find my mum… will you help me?'); } };
+  if (EV.type === 'breakdown' && (dist(P, a) < 2.8 || dist(P, EV.car) < 3.5)) return { label: 'Help fix', fn: () => { a.evE = '😊'; say(a.name, pick(['You changed the tyre in two minutes! Thank you!', 'It starts! You’re a lifesaver!'])); endEmergency(true); } };
+  if (EV.type === 'fire' && dist(P, EV.fire) < 3.2) return { label: '🧯 Put out', fn: () => { for (let i = 0; i < 18; i++) vfx.smoke(EV.fire.x + (Math.random() - 0.5), EV.fire.z + (Math.random() - 0.5), 2); a.evE = '😊'; say(a.name, 'You put it out! Thank you!'); endEmergency(true); } };
+  if (EV.type === 'spill' && EV.items.every(i => i.got) && dist(P, a) < 2.8) return { label: 'Hand back', fn: () => { a.evE = '😊'; say(a.name, 'Every last apple! You’re so kind.'); endEmergency(true); } };
+  return null;
+}
+function evObjective() {
+  const [a, b] = EVN, title = 'Street Emergency', tm = ` <span class="tm">⏱ ${Math.ceil(EV.t)}s</span>`;
+  if (EV.type === 'lost') return EV.stage === 0 ? { text: 'Find and comfort the lost child' + tm, tgt: a, title } : (!withPlayer(a) ? { text: 'Go back for the child' + tm, tgt: a, title } : { text: 'Take the child to their parent' + tm, tgt: b, title });
+  if (EV.type === 'spill') { const left = EV.items.filter(i => !i.got); return left.length ? { text: `Pick up the dropped shopping (${4 - left.length}/4, on foot)` + tm, tgt: left[0], title } : { text: 'Hand the shopping back' + tm, tgt: a, title }; }
+  if (EV.type === 'fire') return { text: 'Put out the fire (on foot)' + tm, tgt: EV.fire, title };
+  if (EV.type === 'breakdown') return { text: 'Help the stranded driver' + tm, tgt: a, title };
+  return { text: 'Help the fallen person up' + tm, tgt: a, title };
+}
+
+/* ---------------- church hub ---------------- */
+const SEAT_ORDER = ['widow', 'wounded', 'boy', 'son', 'father', 'zacchaeus', 'ruth', 'ap0', 'ap1', 'ap2'];
+const SEATS = []; for (const z of [133.2, 136.8]) for (let i = 0; i < 6; i++) SEATS.push({ x: 109.5 + i * 2.2, z });
+{ const wood = new THREE.MeshStandardMaterial({ color: '#7a4a24', roughness: 0.7 });
+  for (const z of [133.2, 136.8]) { const seat = new THREE.Mesh(new THREE.BoxGeometry(13.6, 0.1, 0.55), wood); seat.position.set(115, 0.63, z); seat.castShadow = true; scene.add(seat); const back = new THREE.Mesh(new THREE.BoxGeometry(13.6, 0.6, 0.08), wood); back.position.set(115, 0.98, z + 0.3); back.castShadow = true; scene.add(back); for (const x of [108.6, 115, 121.4]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.45, 0.5), wood); l.position.set(x, 0.4, z); scene.add(l); } } }
+function seatNPC(id) { const n = NPC[id]; if (!n) return; const i = SEAT_ORDER.indexOf(id), s = SEATS[i % SEATS.length]; n.hidden = false; n.follow = n.riding = n.carried = false; n.pose = 'stand'; poseLying(n.model, false); n.x = s.x; n.z = s.z - 0.05; n.a = -Math.PI / 2; n.y = 0; n.model.userData.sit = true; n.evE = null; }
+const CHURCH_IDS = { samaritan: ['wounded'], loaves: ['boy'], widow: ['widow'], prodigal: ['son', 'father'], zacchaeus: ['zacchaeus'], ruth: ['ruth'], ambulance: ['ap0', 'ap1', 'ap2'] };
+for (const m of MISSIONS) { const orig = m.after; m.after = () => { orig && orig(); for (const id of CHURCH_IDS[m.id] || []) seatNPC(id); }; if (done.has(m.id)) m.after(); }
+let atChurch = false;
+function updateChurch() {
+  const near = !P.car && dist(P, DOORS.church) < 24, count = Object.entries(CHURCH_IDS).filter(([k]) => done.has(k)).reduce((a, [, v]) => a + v.length, 0);
+  audio.hymn = near && count > 0;
+  if (near && !atChurch && count > 0) say('', `⛪ ${count} ${count === 1 ? 'person' : 'people'} you’ve helped now worship at Kingdom Church.`, 4500);
+  atChurch = near;
+}
+ensureDaily();
+
 /* ---------------- main loop ---------------- */
 const center = new THREE.Vector3();
 let fpsAcc = 0, fpsN = 0, curPR = Q.pr;
@@ -1036,6 +1198,7 @@ function frame(now) {
   if (Math.abs(hour - envHour) > 0.2 && Math.abs(hour - envHour) < 23.8 || envHour < 0) { envHour = hour; const rt = pmrem.fromScene(Wd.envScene, 0, 0.1, 2000); if (envRT) envRT.dispose(); envRT = rt; scene.environment = rt.texture; }
   if (Wd.water) Wd.water.material.color.setHSL(0.57, 0.5, 0.42 + Math.sin(t) * 0.02);
   vfx.update(dt);
+  if (XM) XM.update(dt, t, camera.position, settings.snow && XMAS);
   if (composer) { bloom.strength = 0.22 + night * 0.6; composer.render(); } else renderer.render(scene, camera);
   drawRadar(ob); hud(ob); if (bigOpen) drawBig(ob);
   adapt(dt);

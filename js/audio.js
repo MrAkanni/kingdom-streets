@@ -24,7 +24,7 @@ export class Audio {
     this.screechG = loop('bandpass', 1800, 6);
     this.humG = loop('lowpass', 260, 0.7);
     this.ambT = 0;
-    this.music = new Music(c, this.master, buf); this.music.setVolume(this.musicVol);
+    this.music = new Music(c, this.master, buf); this.music.setVolume(this.musicVol); if (this.xmas) this.music.setChristmas(true);
   }
   noise(dur, freq, vol, type = 'bandpass', when = 0) {
     if (!this.ctx) return;
@@ -68,6 +68,7 @@ export class Audio {
   pickup() { [660, 880].forEach((f, i) => this.tone(f, 0.25, 'triangle', 0.15, i * 0.07)); }
   fail() { [392, 330, 262].forEach((f, i) => this.tone(f, 0.45, 'triangle', 0.18, i * 0.18)); }
   passed() { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => this.tone(f, i === 5 ? 1.2 : 0.35, 'triangle', 0.22, i * 0.14)); [262, 330, 392].forEach(f => this.tone(f, 1.8, 'sine', 0.12, 0.7)); }
+  alert() { [880, 660, 880, 660].forEach((f, i) => this.tone(f, 0.14, 'square', 0.06, i * 0.15)); }
   bump() { this.tone(90, 0.25, 'sawtooth', 0.25); }
   siren(on) {
     if (!this.ctx) return;
@@ -78,7 +79,7 @@ export class Audio {
   setMusicVol(v) { this.musicVol = v; if (this.music) this.music.setVolume(v); }
   radio(inCar, dt) {
     if (!this.music) return;
-    this.music.setMode(inCar ? this.station : (this.footMusic ? 'ambient' : 'off'));
+    this.music.setMode(inCar ? this.station : this.hymn ? 'hymn' : (this.footMusic ? 'ambient' : 'off'));
     this.music.update();
   }
 }

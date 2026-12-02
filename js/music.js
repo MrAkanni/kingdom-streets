@@ -8,6 +8,11 @@ const SONGS = [
   { name: 'Joyful, Joyful, We Adore Thee', bpm: 100, meter: 4, notes: [['E4', 1], ['E4', 1], ['F4', 1], ['G4', 1], ['G4', 1], ['F4', 1], ['E4', 1], ['D4', 1], ['C4', 1], ['C4', 1], ['D4', 1], ['E4', 1], ['E4', 1.5], ['D4', .5], ['D4', 2], ['E4', 1], ['E4', 1], ['F4', 1], ['G4', 1], ['G4', 1], ['F4', 1], ['E4', 1], ['D4', 1], ['C4', 1], ['C4', 1], ['D4', 1], ['E4', 1], ['D4', 1.5], ['C4', .5], ['C4', 2], ['D4', 1], ['D4', 1], ['E4', 1], ['C4', 1], ['D4', 1], ['E4', .5], ['F4', .5], ['E4', 1], ['C4', 1], ['D4', 1], ['E4', .5], ['F4', .5], ['E4', 1], ['D4', 1], ['C4', 1], ['D4', 1], ['G3', 2], ['E4', 1], ['E4', 1], ['F4', 1], ['G4', 1], ['G4', 1], ['F4', 1], ['E4', 1], ['D4', 1], ['C4', 1], ['C4', 1], ['D4', 1], ['E4', 1], ['D4', 1.5], ['C4', .5], ['C4', 2]] },
   { name: 'Amazing Grace', bpm: 84, meter: 3, notes: [['G3', 1], ['C4', 2], ['E4', .5], ['C4', .5], ['E4', 2], ['D4', 1], ['C4', 2], ['A3', 1], ['G3', 2], ['G3', 1], ['C4', 2], ['E4', .5], ['C4', .5], ['E4', 2], ['D4', 1], ['G4', 3], ['-', 2], ['E4', 1], ['G4', 1.5], ['E4', .5], ['G4', .5], ['E4', .5], ['C4', 2], ['G3', 1], ['A3', 1.5], ['C4', .5], ['C4', .5], ['A3', .5], ['G3', 2], ['G3', 1], ['C4', 2], ['E4', .5], ['C4', .5], ['E4', 2], ['D4', 1], ['C4', 3], ['-', 3]] },
 ];
+// Christmas carols (public domain): Joy to the World (1719/1839), Silent Night (1818)
+const XMAS = [
+  { name: 'Joy to the World', bpm: 100, meter: 4, notes: [['C5', 1.5], ['B4', .5], ['A4', 1.5], ['G4', .5], ['F4', 1.5], ['E4', 1], ['D4', 1], ['C4', 1.5], ['-', .5], ['G4', .5], ['A4', 1.5], ['A4', .5], ['B4', 1.5], ['B4', .5], ['C5', 3], ['C5', .5], ['C5', .5], ['B4', .5], ['A4', .5], ['G4', .5], ['G4', .75], ['F4', .25], ['E4', .5], ['C5', .5], ['C5', .5], ['B4', .5], ['A4', .5], ['G4', .5], ['G4', .75], ['F4', .25], ['E4', .5], ['E4', .5], ['E4', .5], ['E4', .5], ['E4', .25], ['F4', .25], ['G4', 1.5], ['F4', .25], ['E4', .25], ['D4', .5], ['D4', .5], ['D4', .25], ['E4', .25], ['F4', 1.5], ['E4', .25], ['D4', .25], ['C4', .5], ['C5', 1], ['A4', .5], ['G4', .75], ['F4', .25], ['E4', .5], ['F4', .5], ['E4', 1], ['D4', 1], ['C4', 2], ['-', 2]] },
+  { name: 'Silent Night', bpm: 72, meter: 3, notes: [['G4', 1.5], ['A4', .5], ['G4', 1], ['E4', 3], ['G4', 1.5], ['A4', .5], ['G4', 1], ['E4', 3], ['D5', 2], ['D5', 1], ['B4', 3], ['C5', 2], ['C5', 1], ['G4', 3], ['A4', 2], ['A4', 1], ['C5', 1.5], ['B4', .5], ['A4', 1], ['G4', 1.5], ['A4', .5], ['G4', 1], ['E4', 3], ['A4', 2], ['A4', 1], ['C5', 1.5], ['B4', .5], ['A4', 1], ['G4', 1.5], ['A4', .5], ['G4', 1], ['E4', 3], ['D5', 2], ['D5', 1], ['F5', 1.5], ['D5', .5], ['B4', 1], ['C5', 3], ['E5', 3], ['C5', 1], ['G4', 1], ['E4', 1], ['G4', 1.5], ['F4', .5], ['D4', 1], ['C4', 6]] },
+];
 const CHORDS = { C: [60, 64, 67], F: [53, 57, 60], G: [55, 59, 62], Am: [57, 60, 64], Dm: [50, 53, 57], Em: [52, 55, 59] };
 function chordFor(note) { if (!note) return 'C'; const pc = Math.round(midi(note)) % 12; return { 0: 'C', 4: 'C', 7: 'C', 5: 'F', 9: 'F', 2: 'G', 11: 'G' }[pc] || 'C'; }
 
@@ -17,6 +22,7 @@ export class Music {
     this.out = ctx.createGain(); this.out.gain.value = 0.5; this.out.connect(dest);
     this.mode = 'off'; this.next = 0; this.step = 0; this.song = 0; this.ni = 0; this.noteLeft = 0; this.amb = { t: 0, chord: 0 };
     this.verb = this.makeVerb(); this.verb.connect(this.out);
+    this.songs = SONGS;
   }
   makeVerb() {
     const c = this.ctx, len = c.sampleRate * 2.2, buf = c.createBuffer(2, len, c.sampleRate);
@@ -24,6 +30,7 @@ export class Music {
     const cv = c.createConvolver(); cv.buffer = buf; const g = c.createGain(); g.gain.value = 0.35; cv.connect(g);
     this.verbIn = cv; return g;
   }
+  setChristmas(on) { this.songs = on ? [...XMAS, ...SONGS] : SONGS; }
   setVolume(v) { this.out.gain.setTargetAtTime(v, this.ctx.currentTime, 0.2); }
   setMode(m) { if (m === this.mode) return; this.mode = m; this.next = this.ctx.currentTime + 0.1; this.step = 0; this.ni = 0; this.noteLeft = 0; }
   voice(freq, t, dur, { type = 'triangle', vol = 0.1, attack = 0.01, release = 0.25, cutoff = 4000, verb = 0.3, detune = 0 } = {}) {
@@ -40,7 +47,7 @@ export class Music {
     const c = this.ctx; if (this.next < c.currentTime) this.next = c.currentTime + 0.05;
     while (this.next < c.currentTime + 0.25) {
       if (this.mode === 'ambient') this.ambientStep(this.next);
-      else if (this.mode === 'fm') this.fmStep(this.next);
+      else if (this.mode === 'fm' || this.mode === 'hymn') this.fmStep(this.next);
       else if (this.mode === 'chill') this.chillStep(this.next);
     }
   }
@@ -59,13 +66,14 @@ export class Music {
   }
   // "Kingdom FM": upbeat gospel band playing PD hymns
   fmStep(t) {
-    const S = SONGS[this.song % SONGS.length], beat = 60 / S.bpm, sixteenth = beat / 4, meter = S.meter;
+    const S = this.songs[this.song % this.songs.length], beat = 60 / S.bpm, sixteenth = beat / 4, meter = S.meter;
     const b = this.step % (meter * 4);
-    if (b === 0 || (meter === 4 && b === 8) || (meter === 3 && b === 0)) this.kick(t, 0.45);
-    if ((meter === 4 && (b === 4 || b === 12)) || (meter === 3 && (b === 4 || b === 8))) this.hit(t, 1800, 0.16, 0.22, 'bandpass');
-    if (b % 2 === 0) this.hit(t, 8000, 0.04, b % 4 === 2 ? 0.07 : 0.04, 'highpass');
+    const drums = this.mode === 'fm';
+    if (drums && (b === 0 || (meter === 4 && b === 8))) this.kick(t, 0.45);
+    if (drums && ((meter === 4 && (b === 4 || b === 12)) || (meter === 3 && (b === 4 || b === 8)))) this.hit(t, 1800, 0.16, 0.22, 'bandpass');
+    if (drums && b % 2 === 0) this.hit(t, 8000, 0.04, b % 4 === 2 ? 0.07 : 0.04, 'highpass');
     if (this.noteLeft <= 0) {
-      if (this.ni >= S.notes.length) { this.song++; this.ni = 0; this.step = 0; this.next = t + beat * 2; this.onSong && this.onSong(SONGS[this.song % SONGS.length].name); return; }
+      if (this.ni >= S.notes.length) { this.song++; this.ni = 0; this.step = 0; this.next = t + beat * 2; this.onSong && this.onSong(this.songs[this.song % this.songs.length].name); return; }
       const [n, d] = S.notes[this.ni++]; this.noteLeft = Math.round(d * 4);
       if (n !== '-') {
         const f = NOTE(n); this.cur = n;

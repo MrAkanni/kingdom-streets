@@ -21,6 +21,11 @@ Works on phones, tablets, PCs and Macs. Add it to your home screen to install it
 - **Cinematic dialogue cutscenes** for every mission
 - **12 story missions:** The Good Samaritan · Loaves & Fishes · The Lost Sheep · Sunday Ride · The Prodigal Son · I Was Sick · Run the Race · Up a Sycamore Tree (Zacchaeus) · Ruth’s Harvest · Capernaum Ambulance · Jonah, Come Back! · Martha’s Big Dinner
 - **Good Neighbour Rides:** an endless side mission that gives people free lifts
+- **🍇 Fruit of the Spirit upgrades:** spend Grace on Love, Joy, Peace, Patience, Kindness, Goodness, Faithfulness, Gentleness and Self-control, each with a new ability
+- **⚠️ Street emergencies:** a fallen neighbour, a lost child, a broken-down car, a fire or spilled shopping, all against the clock
+- **📅 Daily challenges and streaks**, plus a verse of the day
+- **⛪ Church hub:** the people you help start coming to Kingdom Church, and a hymn plays when you visit
+- **🎄 Christmas event** (December): a nativity in Bethlehem, the Star of Bethlehem, the *Follow the Star* mission with the three wise men, a city Christmas tree, carols on the radio and snow
 - **12 hidden scrolls**, each with a Bible verse (World English Bible, public domain)
 - **Random good deeds:** help anyone with a bubble over their head to earn Grace
 - A car radio playing *Amazing Grace*, plus synthesised city sounds
