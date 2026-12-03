@@ -11,6 +11,7 @@ function snap(p) {
 }
 /** Returns an array of {x,z} points from `from` to `to` following roads. */
 export function route(from, to) {
+  if (from.z > hi + 8 && to.z > hi + 8) return [from, to];
   const a = snap(from), b = snap(to);
   const sameEdge = a.ends.every((e, k) => e.x === b.ends[k].x && e.z === b.ends[k].z);
   if (sameEdge) return [from, a, b, to];

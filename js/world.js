@@ -175,36 +175,61 @@ export function buildWorld(scene, quality) {
   const bGeosBy = { concrete: [], brick: [], glass: [] }, roofGeos = [];
   const BRICKS = ['#b5654a', '#a0523d', '#c27a5a', '#8e4a38', '#b86b4b'], GLASS = ['#cfe3f2', '#bcd6d0', '#d9cdb8', '#c5cde0', '#e0e6ec'];
   const col = new THREE.Color();
+  const trimGeos = [], finGeos = [], balcGeos = [], railGeos = [], tankGeos = [];
+  const facadeBox = (w, h, d, cx, y0, cz, floors, style, c, off) => {
+    const geo = new THREE.BoxGeometry(w, h, d), uv = geo.attributes.uv, n = geo.attributes.normal, colors = new Float32Array(uv.count * 3);
+    for (let i = 0; i < uv.count; i++) {
+      const nx = n.getX(i), ny = n.getY(i);
+      if (Math.abs(ny) > 0.5) { uv.setXY(i, 0.004, 0.996); colors.set([c.r * 0.55, c.g * 0.55, c.b * 0.55], i * 3); continue; }
+      const fw = Math.abs(nx) > 0.5 ? d : w;
+      uv.setXY(i, uv.getX(i) * Math.max(1, Math.round(fw / 4)) / 4 + off, uv.getY(i) * floors / 4);
+      const sh = Math.abs(nx) > 0.5 ? 0.92 : 1; colors.set([c.r * sh, c.g * sh, c.b * sh], i * 3);
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3)); geo.translate(cx, y0 + h / 2, cz); bGeosBy[style].push(geo);
+  };
+  const ring = (arr, w, d, cx, y, cz, th, out) => { arr.push(new THREE.BoxGeometry(w + out * 2, th, out * 2 + 0.01).translate(cx, y, cz - d / 2), new THREE.BoxGeometry(w + out * 2, th, out * 2 + 0.01).translate(cx, y, cz + d / 2), new THREE.BoxGeometry(out * 2 + 0.01, th, d).translate(cx - w / 2, y, cz), new THREE.BoxGeometry(out * 2 + 0.01, th, d).translate(cx + w / 2, y, cz)); };
   for (const b of buildings) {
     const w = b.w * T - 0.6, d = b.h * T - 0.6, h = b.floors * 3.5;
-    const geo = new THREE.BoxGeometry(w, h, d);
-    const uv = geo.attributes.uv, n = geo.attributes.normal;
-    const colors = new Float32Array(uv.count * 3);
     b.style = b.floors >= 10 ? (Math.random() < 0.65 ? 'glass' : 'concrete') : (Math.random() < 0.5 ? 'brick' : 'concrete');
     col.set(b.style === 'brick' ? BRICKS[Math.floor(Math.random() * BRICKS.length)] : b.style === 'glass' ? GLASS[Math.floor(Math.random() * GLASS.length)] : b.col);
     const off = Math.floor(Math.random() * 4) / 4;
-    for (let i = 0; i < uv.count; i++) {
-      const nx = n.getX(i), ny = n.getY(i);
-      if (Math.abs(ny) > 0.5) { uv.setXY(i, 0.004, 0.996); colors.set([col.r * 0.55, col.g * 0.55, col.b * 0.55], i * 3); continue; }
-      const fw = Math.abs(nx) > 0.5 ? d : w;
-      uv.setXY(i, uv.getX(i) * Math.round(fw / 4) / 4 + off, uv.getY(i) * b.floors / 4);
-      const shade = Math.abs(nx) > 0.5 ? 0.92 : 1;
-      colors.set([col.r * shade, col.g * shade, col.b * shade], i * 3);
-    }
-    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    geo.translate(b.x * T + b.w * T / 2, h / 2 + 0.18, b.y * T + b.h * T / 2);
-    bGeosBy[b.style].push(geo);
-    // roof clutter
-    const top = h + 0.18;
     const cx = b.x * T + b.w * T / 2, cz = b.y * T + b.h * T / 2;
-    roofGeos.push(new THREE.BoxGeometry(w, 0.6, 0.3).translate(cx, top + 0.3, cz - d / 2 + 0.15), new THREE.BoxGeometry(w, 0.6, 0.3).translate(cx, top + 0.3, cz + d / 2 - 0.15),
-      new THREE.BoxGeometry(0.3, 0.6, d).translate(cx - w / 2 + 0.15, top + 0.3, cz), new THREE.BoxGeometry(0.3, 0.6, d).translate(cx + w / 2 - 0.15, top + 0.3, cz));
+    // tall towers get a set-back crown
+    const setback = b.floors >= 14 && w > 10 && d > 10 && Math.random() < 0.7;
+    const lowF = setback ? Math.round(b.floors * (0.55 + Math.random() * 0.2)) : b.floors;
+    facadeBox(w, lowF * 3.5, d, cx, 0.18, cz, lowF, b.style, col, off);
+    let top = lowF * 3.5 + 0.18, tw = w, td = d;
+    if (setback) { tw = w - 4; td = d - 4; const uf = b.floors - lowF; facadeBox(tw, uf * 3.5, td, cx, top, cz, uf, b.style, col, off); ring(trimGeos, w, d, cx, top + 0.2, cz, 0.4, 0.25); top += uf * 3.5; }
+    // cornice and floor bands
+    ring(trimGeos, tw, td, cx, top - 0.25, cz, 0.5, 0.3);
+    if (b.style !== 'glass') { ring(trimGeos, w, d, cx, 3.9, cz, 0.35, 0.2); for (let f = 4; f < lowF; f += 4) ring(trimGeos, w, d, cx, 0.18 + f * 3.5, cz, 0.18, 0.1); }
+    else { // vertical mullion fins on glass towers
+      for (const [len, along, fixed, ax] of [[w, 'x', cz - d / 2, 0], [w, 'x', cz + d / 2, 0], [d, 'z', cx - w / 2, 1], [d, 'z', cx + w / 2, 1]]) {
+        const n = Math.max(2, Math.round(len / 4)); for (let k = 0; k <= n; k++) { const t = -len / 2 + k * len / n; finGeos.push(ax ? new THREE.BoxGeometry(0.35, lowF * 3.5, 0.18).translate(fixed, 0.18 + lowF * 1.75, cz + t) : new THREE.BoxGeometry(0.18, lowF * 3.5, 0.35).translate(cx + t, 0.18 + lowF * 1.75, fixed)); }
+      }
+    }
+    // balconies on mid-rise brick / concrete blocks
+    if (b.style !== 'glass' && b.floors >= 4 && b.floors <= 10 && Math.random() < 0.6) {
+      const face = Math.random() < 0.5 ? -1 : 1, nb = Math.max(1, Math.floor(w / 8));
+      for (let f = 2; f < b.floors; f++) for (let k = 0; k < nb; k++) {
+        const bx = cx - w / 2 + (k + 0.5) * w / nb, by = 0.18 + f * 3.5, bz = cz + face * (d / 2 + 0.6);
+        balcGeos.push(new THREE.BoxGeometry(2.6, 0.15, 1.2).translate(bx, by, bz));
+        railGeos.push(new THREE.BoxGeometry(2.6, 0.06, 0.06).translate(bx, by + 1, bz + face * 0.57), new THREE.BoxGeometry(0.06, 1, 0.06).translate(bx - 1.27, by + 0.5, bz + face * 0.57), new THREE.BoxGeometry(0.06, 1, 0.06).translate(bx + 1.27, by + 0.5, bz + face * 0.57), new THREE.BoxGeometry(2.6, 0.5, 0.03).translate(bx, by + 0.45, bz + face * 0.58));
+      }
+    }
+    // roof clutter
+    roofGeos.push(new THREE.BoxGeometry(tw, 0.6, 0.3).translate(cx, top + 0.3, cz - td / 2 + 0.15), new THREE.BoxGeometry(tw, 0.6, 0.3).translate(cx, top + 0.3, cz + td / 2 - 0.15),
+      new THREE.BoxGeometry(0.3, 0.6, td).translate(cx - tw / 2 + 0.15, top + 0.3, cz), new THREE.BoxGeometry(0.3, 0.6, td).translate(cx + tw / 2 - 0.15, top + 0.3, cz));
     const nAC = 1 + Math.floor(Math.random() * 3);
-    for (let k = 0; k < nAC; k++) roofGeos.push(new THREE.BoxGeometry(1.6, 1, 1.2).translate(cx + (Math.random() - 0.5) * (w - 4), top + 0.5, cz + (Math.random() - 0.5) * (d - 4)));
-    if (b.floors > 12 && Math.random() < 0.5) roofGeos.push(new THREE.CylinderGeometry(1.2, 1.2, 2.4, 10).translate(cx + w / 4, top + 2.2, cz - d / 4), new THREE.CylinderGeometry(0.1, 0.1, 6, 4).translate(cx - w / 4, top + 3, cz + d / 4));
+    for (let k = 0; k < nAC; k++) { const ax = cx + (Math.random() - 0.5) * (tw - 4), az = cz + (Math.random() - 0.5) * (td - 4); roofGeos.push(new THREE.BoxGeometry(1.6, 1, 1.2).translate(ax, top + 0.5, az)); finGeos.push(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 12).translate(ax, top + 1.03, az)); }
+    if (b.style === 'brick' && Math.random() < 0.7) { const tx = cx + (Math.random() - 0.5) * (tw - 5), tz = cz + (Math.random() - 0.5) * (td - 5); tankGeos.push(new THREE.CylinderGeometry(1.3, 1.3, 2.4, 14).translate(tx, top + 3.2, tz), new THREE.ConeGeometry(1.45, 0.9, 14).translate(tx, top + 4.85, tz)); for (const [lx, lz] of [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]]) railGeos.push(new THREE.BoxGeometry(0.12, 2, 0.12).translate(tx + lx, top + 1, tz + lz)); }
+    if (b.floors > 12) { roofGeos.push(new THREE.CylinderGeometry(1.2, 1.2, 2.4, 10).translate(cx + tw / 4, top + 1.2, cz - td / 4)); railGeos.push(new THREE.CylinderGeometry(0.08, 0.12, 7, 5).translate(cx - tw / 4, top + 3.5, cz + td / 4)); }
   }
   for (const k in bGeosBy) if (bGeosBy[k].length) { const bm = new THREE.Mesh(mergeGeometries(bGeosBy[k]), STY[k]); bm.castShadow = bm.receiveShadow = true; S.add(bm); }
-  const roofMesh = new THREE.Mesh(mergeGeometries(roofGeos), mat('#8f8a84')); roofMesh.castShadow = true; roofMesh.receiveShadow = true; S.add(roofMesh);
+  const addMerged = (geos, m) => { if (!geos.length) return; const me = new THREE.Mesh(mergeGeometries(geos.map(g => g.index ? g.toNonIndexed() : g)), m); me.castShadow = me.receiveShadow = true; S.add(me); };
+  addMerged(trimGeos, mat('#d8d0c2', { roughness: 0.8 })); addMerged(finGeos, mat('#39424e', { metalness: 0.6, roughness: 0.35 }));
+  addMerged(balcGeos, mat('#cfc8bb', { roughness: 0.85 })); addMerged(railGeos, mat('#2d2f33', { metalness: 0.5, roughness: 0.5 })); addMerged(tankGeos, mat('#6b4a2f', { roughness: 0.9 }));
+  const roofMesh = new THREE.Mesh(mergeGeometries(roofGeos.map(g => g.index ? g.toNonIndexed() : g)), mat('#8f8a84')); roofMesh.castShadow = true; roofMesh.receiveShadow = true; S.add(roofMesh);
 
   /* ---------- landmarks ---------- */
   W.stained = []; W.lmFacades = [];
@@ -296,6 +321,7 @@ export function buildWorld(scene, quality) {
   /* ---------- benches ---------- */
   const benches = [];
   for (const p of [[3, 2], [1, 3], [4, 4]]) { const ox = (2 + 12 * p[0]) * T, oy = (2 + 12 * p[1]) * T; for (const [lx, lz, r] of [[3.4, 2, 0], [6.6, 7.6, 0], [2.2, 6.6, 1], [7.6, 3.2, 1]]) benches.push([ox + lx * T, oy + lz * T, r]); }
+  W.benches = benches;
   inst(new THREE.BoxGeometry(2, 0.5, 0.6), mat('#8b5a2b'), benches, (o, [x, z, r]) => { o.position.set(x, 0.45, z); o.rotation.set(0, r ? Math.PI / 2 : 0, 0); });
 
   buildDetails(S, W, inst);
@@ -305,9 +331,10 @@ export function buildWorld(scene, quality) {
 
   /* ---------- mountains & clouds ---------- */
   const mGeo = new THREE.ConeGeometry(1, 1, 28, 8); { const p = mGeo.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); if (v.y < 0.49) { const k = 1 + Math.sin(Math.atan2(v.z, v.x) * 5 + v.y * 9) * 0.12 * (0.5 - v.y); p.setXYZ(i, v.x * k, v.y + Math.sin(v.x * 13) * 0.03, v.z * k); } } mGeo.computeVertexNormals(); }
+  const a0 = i => (i / 40) * Math.PI * 2;
   const mountains = new THREE.InstancedMesh(mGeo, new THREE.MeshStandardMaterial({ color: '#fff', roughness: 1 }), 40);
   for (let i = 0; i < 40; i++) {
-    const a = (i / 40) * Math.PI * 2 + Math.random() * 0.1, d = 360 + Math.random() * 120, h = 50 + Math.random() * 90, r = 60 + Math.random() * 70;
+    const a = (i / 40) * Math.PI * 2 + Math.random() * 0.1, d = 360 + Math.random() * 120 + Math.max(0, Math.sin(a0(i))) * 260, h = 50 + Math.random() * 90, r = 60 + Math.random() * 70;
     o.position.set(SIZE / 2 + Math.cos(a) * d, h / 2 - 2, SIZE / 2 + Math.sin(a) * d); o.scale.set(r, h, r); o.rotation.set(0, Math.random() * 6, 0); o.updateMatrix(); mountains.setMatrixAt(i, o.matrix);
     c2.setHSL(0.27 + Math.random() * 0.06, 0.28, 0.2 + Math.random() * 0.06); mountains.setColorAt(i, c2);
   }

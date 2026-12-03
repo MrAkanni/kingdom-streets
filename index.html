@@ -58,6 +58,10 @@ body.photo #stats,body.photo #obj,body.photo #radarWrap,body.photo #menuBtn,body
 #photoBar{position:fixed;z-index:19;left:50%;transform:translateX(-50%);bottom:max(18px,calc(env(safe-area-inset-bottom) + 18px));display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;background:rgba(10,12,8,.7);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(255,212,107,.4);border-radius:18px;padding:8px 10px;max-width:calc(100vw - 24px)}
 #photoBar .chip{min-height:44px;min-width:44px}#photoBar .btn{min-height:44px;margin:0}
 .flash{position:fixed;inset:0;background:#fff;z-index:30;pointer-events:none;animation:flash .6s ease forwards}@keyframes flash{from{opacity:.85}to{opacity:0}}
+#faith{position:fixed;left:50%;transform:translateX(-50%);bottom:max(96px,calc(env(safe-area-inset-bottom) + 96px));width:min(320px,60vw);height:18px;border-radius:12px;background:rgba(0,0,0,.5);border:2px solid rgba(255,233,168,.8);overflow:hidden;z-index:8;pointer-events:none}
+#faith i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#ffd46b,#fff4c2);transition:width .15s}
+#faith span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:800 11px Nunito,sans-serif;letter-spacing:.2em;color:#3a2a00}
+#faith.low{animation:fl .5s infinite alternate}#faith.low i{background:linear-gradient(90deg,#e63946,#ffb4a2)}@keyframes fl{to{border-color:#e63946}}
 #toast{position:fixed;left:50%;bottom:max(150px,calc(env(safe-area-inset-bottom) + 150px));transform:translateX(-50%);max-width:min(560px,88vw);text-align:center;font-weight:800;font-size:15px;opacity:0;transition:opacity .3s;pointer-events:none}
 #toast.on{opacity:1}
 #banner{position:fixed;left:0;right:0;top:30%;text-align:center;pointer-events:none;opacity:0;transform:scale(.9);transition:opacity .35s,transform .35s}
@@ -237,6 +241,7 @@ body.cine #chatBtn,body.cine #chatlog,body.cine #onlinePill,body.creating #chatB
 <div id="radarWrap"><canvas id="radar" width="240" height="240"></canvas><div id="clock">8:00 AM</div></div>
 <button id="menuBtn" aria-label="Pause menu">☰</button>
 <div id="speedo" class="hide"></div>
+<div id="faith" class="hide"><i></i><span>FAITH</span></div>
 <div id="toast" class="pill"></div>
 <div id="achPop"></div>
 <div id="banner"></div>

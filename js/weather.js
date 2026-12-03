@@ -18,7 +18,7 @@ export class Weather {
     this.lines.frustumCulled = false; this.lines.renderOrder = 5; scene.add(this.lines);
     // splash rings on the ground
     const sg = new THREE.RingGeometry(0.05, 0.12, 10).rotateX(-Math.PI / 2);
-    this.splash = new THREE.InstancedMesh(sg, new THREE.MeshBasicMaterial({ color: '#dfe8f2', transparent: true, opacity: 0.35, depthWrite: false }), 160);
+    this.splash = new THREE.InstancedMesh(sg, new THREE.MeshBasicMaterial({ color: "#dfe8f2", transparent: true, opacity: 0.2, depthWrite: false }), 160);
     this.splash.frustumCulled = false; this.splashT = new Float32Array(160); this.splashP = new Float32Array(160 * 2); this.splash.count = 0; scene.add(this.splash);
     this._o = new THREE.Object3D();
     // rainbow
@@ -67,7 +67,7 @@ export class Weather {
     for (let i = 0; i < 160; i++) {
       this.splashT[i] -= dt;
       if (this.splashT[i] <= 0 && r > 0.05 && Math.random() < r) { this.splashT[i] = 0.35; this.splashP[i * 2] = cam.x + (Math.random() - 0.5) * 30; this.splashP[i * 2 + 1] = cam.z + (Math.random() - 0.5) * 30; }
-      if (this.splashT[i] > 0) { const s = 1 + (0.35 - this.splashT[i]) * 9; o.position.set(this.splashP[i * 2], 0.2, this.splashP[i * 2 + 1]); o.scale.set(s, 1, s); o.updateMatrix(); this.splash.setMatrixAt(sc++, o.matrix); }
+      if (this.splashT[i] > 0) { const s = 0.6 + (0.35 - this.splashT[i]) * 4; o.position.set(this.splashP[i * 2], 0.2, this.splashP[i * 2 + 1]); o.scale.set(s, 1, s); o.updateMatrix(); this.splash.setMatrixAt(sc++, o.matrix); }
     }
     this.splash.count = sc; this.splash.instanceMatrix.needsUpdate = true; this.splash.visible = sc > 0;
     // lightning

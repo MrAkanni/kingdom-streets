@@ -130,8 +130,22 @@ export const HUNGRY_POS = [[39.5, 27.5], [46.5, 28.5], [40.5, 33.5], [45.5, 33.5
 for (const [x, y] of HUNGRY_POS) { const tx = Math.floor(x), ty = Math.floor(y); if (map[ty * MW + tx] === TR) map[ty * MW + tx] = GR; }
 for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) if (map[y * MW + x] === TR) treeTiles.push({ x: (x + 0.5) * T, z: (y + 0.5) * T });
 
-export function tileAt(x, z) { return getT(Math.floor(x / T), Math.floor(z / T)); }
-export const solidT = t => t === -1 || t === BL || t === FN || t === WA;
+/* ---------- Sea of Galilee (south of the city) ---------- */
+export const BEACH = 10, SEA_T = 11;
+export const SEA = { cx: SIZE / 2, cz: SIZE + 104, rx: 236, rz: 92 };
+export const PIER = { x0: SIZE / 2 - 4.5, x1: SIZE / 2 - 0.5, z0: SIZE - 1, z1: SIZE + 34 };
+export const FLAGS = { waterWalk: false };
+export const SHORE_OBST = [{ x: SIZE / 2 + 96, z: SIZE + 13, r: 3.2 }];   // lighthouse
+export function inSea(x, z, m = 0) { const dx = (x - SEA.cx) / (SEA.rx - m), dz = (z - SEA.cz) / (SEA.rz - m); return dx * dx + dz * dz < 1; }
+export const onPier = (x, z, m = 0) => x >= PIER.x0 - m && x <= PIER.x1 + m && z >= PIER.z0 - m && z <= PIER.z1 + m;
+function outsideT(x, z) {
+  if (onPier(x, z)) return BEACH;
+  if (inSea(x, z)) return SEA_T;
+  if (z > SIZE - 1 && inSea(x, z, -20)) { for (const o of SHORE_OBST) if (Math.hypot(x - o.x, z - o.z) < o.r) return -1; return BEACH; }
+  return -1;
+}
+export function tileAt(x, z) { const tx = Math.floor(x / T), tz = Math.floor(z / T); if (tx < 0 || tz < 0 || tx >= MW || tz >= MH) return outsideT(x, z); return map[tz * MW + tx]; }
+export const solidT = t => t === -1 || t === BL || t === FN || t === WA || (t === SEA_T && !FLAGS.waterWalk);
 export function blocked(x, z, r) {
   if (solidT(tileAt(x - r, z - r)) || solidT(tileAt(x + r, z - r)) || solidT(tileAt(x - r, z + r)) || solidT(tileAt(x + r, z + r))) return true;
   const tx = Math.floor(x / T), tz = Math.floor(z / T);

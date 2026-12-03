@@ -1,13 +1,15 @@
 // Kingdom Streets — main game
 import * as THREE from 'three';
 import { WH, districtAt, DISTRICTS, DISTRICT_SUB } from './config.js';
-import { makeHuman, disposeHuman, SKIN_TONES, HAIR_COLS, CLOTH_COLS, HAIR_STYLES } from './human.js';
+import { makeHuman, disposeHuman, SKIN_TONES, HAIR_COLS, CLOTH_COLS, HAIR_STYLES, OUTFITS, PATTERNS, randomLook } from './human.js';
 import { STATIONS } from './music.js';
 import { buildChristmas, isChristmasSeason } from './season.js';
 import { Online, PHRASES, FLAT, EMOTES } from './online.js';
-import { T, MW, MH, SIZE, R, SW, GR, BL, TR, PZ, FN, MUD, WA, CENTERS, map, DOORS, signs as MAP_SIGNS, HUNGRY_POS, CURBS, SCROLL_POS, SCROLL_VERSES, clamp, lerp, dist, angDiff, pick, blocked, pedOK, tileAt, heightAt, SITES } from './config.js';
+import { T, MW, MH, SIZE, R, SW, GR, BL, TR, PZ, FN, MUD, WA, CENTERS, map, DOORS, signs as MAP_SIGNS, HUNGRY_POS, CURBS, SCROLL_POS, SCROLL_VERSES, clamp, lerp, dist, angDiff, pick, blocked, pedOK, tileAt, heightAt, SITES, SEA, PIER, FLAGS, SEA_T, inSea, onPier } from './config.js';
+import { buildSea, waveY } from './sea.js';
 import { Weather } from './weather.js';
 import { buildArk, buildWall, buildYard, buildMarket, brickLoad, makeCoin } from './sites.js';
+import { makeDog, makeUmbrella } from './models.js';
 import { makePerson, animatePerson, poseLying, makeCar, makeSheep, makePig, makeLabel, makeBubble, setBubble, makeBeam, makeArrow, makeScroll, glowTexture, SHIRTS, QUALITY } from './models.js';
 import { GTAOPass } from '../lib/jsm/postprocessing/GTAOPass.js';
 import { EffectComposer } from '../lib/jsm/postprocessing/EffectComposer.js';
@@ -27,9 +29,9 @@ document.body.classList.toggle('touch', isTouch);
 const store = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } } };
 const settings = Object.assign({ quality: isTouch ? 'medium' : 'high', sound: true, radio: true, time: 'cycle', music: 0.5, footMusic: true, station: 'fm', snow: true }, store.get('ks-settings', {}));
 const PRESETS = {
-  low: { shadows: false, shadowSize: 1024, pr: 1, peds: 30, cars: 14, view: 80, aa: false, bloom: false, grass: 0 },
-  medium: { shadows: true, shadowSize: 1024, pr: Math.min(1.5, devicePixelRatio || 1), peds: 45, cars: 22, view: 110, aa: true, bloom: false, grass: 4000 },
-  high: { shadows: true, shadowSize: 2048, pr: Math.min(2, devicePixelRatio || 1), peds: 70, cars: 32, view: 160, aa: true, bloom: true, grass: 10000, ao: true },
+  low: { shadows: false, shadowSize: 1024, pr: 1, peds: 34, cars: 14, view: 80, aa: false, bloom: false, grass: 0 },
+  medium: { shadows: true, shadowSize: 1024, pr: Math.min(1.5, devicePixelRatio || 1), peds: 62, cars: 22, view: 110, aa: true, bloom: false, grass: 4000 },
+  high: { shadows: true, shadowSize: 2048, pr: Math.min(2, devicePixelRatio || 1), peds: 92, cars: 32, view: 160, aa: true, bloom: true, grass: 10000, ao: true },
 };
 const Q = PRESETS[settings.quality] || PRESETS.medium;
 const save0 = store.get('ks-save', null);
@@ -63,10 +65,10 @@ const audio = new Audio(); audio.xmas = XMAS; audio.setMuted(!settings.sound); a
 const vfx = new FX(scene);
 
 /* ---------------- player ---------------- */
-const DEFAULT_LOOK = { body: 'm', skin: '#8d5524', hair: '#141010', hairStyle: 'short', outfit: 'tshirt', top: '#3a86ff', bottom: '#1d3557', shoes: '#f2f2f2', beard: false };
+const DEFAULT_LOOK = { body: 'm', skin: '#8d5524', hair: '#141010', hairStyle: 'short', outfit: 'tshirt', top: '#3a86ff', bottom: '#1d3557', shoes: '#f2f2f2', beard: false, pattern: 'plain', glasses: false, earrings: false, bag: false, watch: false };
 const playerLook = () => Object.assign({}, DEFAULT_LOOK, S.look || {});
-const P = { x: 31.8 * T, z: 34.2 * T, y: 0, vy: 0, a: 0, car: null, speed: 0, model: makeHuman(playerLook()) };
-function rebuildPlayer() { const vis = P.model.visible; scene.remove(P.model); disposeHuman(P.model); P.model = makeHuman(playerLook()); P.model.visible = vis; scene.add(P.model); if (typeof LOAD !== 'undefined') { P.model.add(LOAD); P.model.userData.carry = LOAD.visible; } if (window.__online) window.__online.lookDirty = true; }
+const P = { x: 31.8 * T, z: 34.2 * T, y: 0, vy: 0, a: 0, car: null, speed: 0, model: makeHuman({ ...playerLook(), hd: true }) };
+function rebuildPlayer() { const vis = P.model.visible; scene.remove(P.model); disposeHuman(P.model); P.model = makeHuman({ ...playerLook(), hd: true }); P.model.visible = vis; scene.add(P.model); if (typeof LOAD !== 'undefined') { P.model.add(LOAD); P.model.userData.carry = LOAD.visible; } if (window.__online) window.__online.lookDirty = true; }
 scene.add(P.model);
 const halo = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.7, 32), new THREE.MeshBasicMaterial({ color: '#ffd46b', transparent: true, opacity: 0.55, depthWrite: false }));
 halo.rotation.x = -Math.PI / 2; scene.add(halo);
@@ -84,7 +86,7 @@ function addCar(o) {
 }
 const myCar = addCar({ x: 33.6 * T, z: 33.6 * T, a: 0, col: (S.car && S.car.col) || '#1f6feb', type: (S.car && S.car.type) || 'sedan', own: true, name: 'your car' });
 const coachCar = addCar({ x: 57.6 * T, z: 21.6 * T, a: Math.PI, col: '#e63946', type: 'hatch', own: false, name: "Coach Paul's car" });
-for (const sp of Wd.parkSpots.sort(() => Math.random() - 0.5).slice(0, 9)) addCar({ ...sp, col: ['#d62828', '#3a86ff', '#e5e5e5', '#222831', '#6a994e', '#f77f00', '#adb5bd'][Math.floor(Math.random() * 7)], type: ['sedan', 'hatch', 'van', 'pickup'][Math.floor(Math.random() * 4)], parked: true });
+for (const sp of Wd.parkSpots.sort(() => Math.random() - 0.5).slice(0, 9)) addCar({ ...sp, col: ['#d62828', '#3a86ff', '#e5e5e5', '#222831', '#6a994e', '#f77f00', '#adb5bd'][Math.floor(Math.random() * 7)], type: ['sedan', 'hatch', 'van', 'pickup', 'suv', 'sports'][Math.floor(Math.random() * 6)], parked: true });
 const ambCar = addCar({ x: 27.6 * T, z: 57.5 * T, a: Math.PI / 2, col: '#f4f4f4', type: 'ambulance', parked: true, name: 'the ambulance' });
 const laneOf = (d, C) => (d === 0 ? C + 2 : d === 2 ? C - 2 : d === 1 ? C - 2 : C + 2);
 function spawnAI() {
@@ -93,7 +95,7 @@ function spawnAI() {
     const si = Math.floor(Math.random() * (CENTERS.length - 1)), along = CENTERS[si] + 9 + Math.random() * (CENTERS[si + 1] - CENTERS[si] - 18);
     const x = d % 2 === 0 ? along : laneOf(d, band), z = d % 2 === 0 ? laneOf(d, band) : along;
     if (cars.some(c => Math.hypot(c.x - x, c.z - z) < 9)) continue;
-    const type = Math.random() < 0.12 ? 'taxi' : pick(['sedan', 'sedan', 'hatch', 'van', 'pickup']);
+    const type = Math.random() < 0.12 ? 'taxi' : pick(['sedan', 'sedan', 'hatch', 'van', 'pickup', 'suv', 'suv', 'sports']);
     addCar({ x, z, a: DIRA[d], d, band, ai: true, col: type === 'taxi' ? '#f6c90e' : pick(CARCOLS), type, v: 8 });
     return;
   }
@@ -108,13 +110,24 @@ function spawnPed(kind, x0, z0, x1, z1) {
     if (!pedOK(x, z, kind)) continue;
     const model = kind === 'sheep' ? makeSheep() : kind === 'pig' ? makePig() : makePerson({ kid: Math.random() < 0.12 });
     scene.add(model);
-    peds.push({ x, z, a: Math.random() * 6.28, kind, model, t: 0, mv: true, sp: 0, needy: null, bubble: null, down: 0 });
-    return;
+    const p = { x, z, a: Math.floor(Math.random() * 4) * Math.PI / 2, kind, model, t: 0, mv: true, sp: 0, needy: null, bubble: null, down: 0, role: 'walk' };
+    if (kind === 'ped' && Math.random() < 0.45) { p.umb = makeUmbrella(pick(['#1d3557', '#c1121f', '#2a9d8f', '#f3a712', '#222', '#6a4c93'])); model.add(p.umb); }
+    peds.push(p); return p;
   }
 }
 for (let i = 0; i < Q.peds; i++) spawnPed('ped', 0, 0, SIZE, SIZE);
 for (let i = 0; i < 7; i++) spawnPed('sheep', 64 * T, 4 * T, 70 * T, 10 * T);
 for (let i = 0; i < 6; i++) spawnPed('pig', 64 * T, 40 * T, 70 * T, 46 * T);
+/* ---- ambient city life: bench sitters, bus queues, joggers, chatting friends, dog walkers, shoppers, beach goers ---- */
+const LIFE = Q.peds / 62;
+function placePed(x, z, a, role, look) { const model = makePerson(look || {}); scene.add(model); const p = { x, z, a, kind: 'ped', model, t: 2 + Math.random() * 4, mv: false, sp: 0, needy: null, bubble: null, down: 0, role, hx: x, hz: z }; peds.push(p); return p; }
+for (const [bx, bz, r] of Wd.benches) if (Math.random() < 0.65) { const k = Math.random() < 0.3 ? 2 : 1; for (let i = 0; i < k; i++) { const off = k === 2 ? (i ? 0.45 : -0.45) : 0, x = bx + (r ? 0 : off), z = bz + (r ? off : 0); const p = placePed(x - (r ? 0.12 : 0), z - (r ? 0 : 0.12), r ? 0 : Math.PI / 2, 'sit'); p.a = r ? (Math.random() < 0.5 ? 0 : Math.PI) : (Math.random() < 0.5 ? Math.PI / 2 : -Math.PI / 2); p.model.userData.sit = true; } }
+for (const st of Wd.busStops) { const n = Math.random() * 3 * LIFE | 0; for (let i = 0; i < n; i++) for (const dz of [-1.4, -2, -2.6, 0.6, 1.2]) { const x = st.x + (i - 1) * 0.9, z = st.z + dz; if (pedOK(x, z, 'ped')) { placePed(x, z, Math.PI / 2 + (Math.random() - 0.5), 'wait'); break; } } }
+for (let i = 0; i < 8 * LIFE; i++) for (let k = 0; k < 60; k++) { const x = Math.random() * SIZE, z = Math.random() * SIZE; if (!pedOK(x, z, 'ped') || !pedOK(x + 1, z, 'ped')) continue; const a = placePed(x, z, 0, 'chat'), b = placePed(x + 1, z, Math.PI, 'chat'); a.pal = b; b.pal = a; break; }
+for (let i = 0; i < 6 * LIFE; i++) { const p = spawnPed('ped', 0, 0, SIZE, SIZE); if (p) { p.role = 'jog'; scene.remove(p.model); p.model = makePerson({ outfit: 'jersey', look: { outfit: 'jersey', shoes: '#f2f2f2', pattern: 'plain' } }); scene.add(p.model); } }
+for (let i = 0; i < 6 * LIFE; i++) { const p = spawnPed('ped', 0, 0, SIZE, SIZE); if (!p) continue; p.role = 'walk'; const dm = makeDog(pick(['#8b5a2b', '#e8d4a8', '#2b2b2b', '#c68642', '#f4f1ea'])); scene.add(dm); peds.push({ x: p.x + 1, z: p.z, a: 0, kind: 'dog', model: dm, t: 0, mv: false, sp: 0, needy: null, bubble: null, down: 0, role: 'dog', owner: p }); }
+if (SITES.market) for (const st of SITES.market.stalls) for (let i = 0; i < Math.max(1, 2 * LIFE | 0); i++) { for (let k = 0; k < 12; k++) { const a = Math.random() * 6.28, x = st.x + Math.cos(a) * 3.2, z = st.z + Math.sin(a) * 3.2; if (pedOK(x, z, 'ped')) { placePed(x, z, Math.atan2(st.z - z, st.x - x), 'browse'); break; } } }
+for (let i = 0; i < 7 * LIFE; i++) for (let k = 0; k < 80; k++) { const x = SEA.cx + (Math.random() - 0.5) * SEA.rx * 1.6, z = SIZE + 2 + Math.random() * 14; if (tileAt(x, z) !== 10 || !pedOK(x, z, 'ped')) continue; const p = placePed(x, z, Math.random() * 6, Math.random() < 0.5 ? 'walk' : 'sit', { outfit: pick(['tshirt', 'jersey', 'dress']), look: { pattern: pick(['floral', 'plain', 'ankara', 'stripes']) } }); if (p.role === 'sit') { p.model.userData.sit = true; p.beach = true; p.a = Math.PI / 2; } else p.mv = true; break; }
 
 /* ---------------- mission NPCs ---------------- */
 const NPC = {}, npcs = [];
@@ -168,6 +181,41 @@ mkNPC('nehemiah', 'Nehemiah', (SITES.wall.ox + 3.5) * T, (SITES.wall.oy + 6.4) *
 mkNPC('hannah', 'Hannah', 46.5 * T, 23.6 * T, { a: -Math.PI / 2, look: { style: 'f', look: { body: 'f', outfit: 'dress', dressCol: '#2a9d8f', hairStyle: 'wrap', top: '#2a9d8f', skin: '#8d5524' } } });
 const COIN = { m: makeCoin(), x: 0, z: 0, ping: 0 }; COIN.m.visible = false; scene.add(COIN.m);
 const LOAD = brickLoad(); LOAD.position.set(0.5, 1.12, 0); LOAD.visible = false; P.model.add(LOAD);
+/* ---------------- Sea of Galilee ---------------- */
+const SEAW = buildSea(scene);
+const PIER_END = { x: PIER.x1 + 3.2, z: PIER.z1 - 5 }, PIER_FOOT = { x: (PIER.x0 + PIER.x1) / 2, z: PIER.z0 + 6 };
+const harbourBoat = addCar({ x: PIER.x1 + 2.9, z: PIER.z0 + 20, a: Math.PI / 2, col: '#2a6f97', type: 'boat', own: true, boat: true, parked: true, name: 'your boat' });
+const THOMAS_HOME = { x: SEA.cx - 70, z: SEA.cz + 30, a: 0.4 };
+const thomasBoat = addCar({ ...THOMAS_HOME, col: '#9c6644', type: 'boat', own: false, boat: true, parked: true, name: "Thomas's boat" });
+const flipped = addCar({ x: SEA.cx + 70, z: SEA.cz + 40, a: 1.2, col: '#bc4749', type: 'boat', own: false, boat: true, parked: true, name: 'an overturned boat', hidden: true }); flipped.flip = true;
+harbourBoat.m.add(SEAW.fish); SEAW.fish.position.set(-0.6, -0.1, 0);
+const FISHER = (robe, skin, extra = {}) => ({ look: Object.assign({ body: 'm', outfit: 'robe', robeCol: robe, hairStyle: 'headcloth', clothCol: '#efe6d2', skin, beard: true, beardCol: '#2b1a10' }, extra) });
+mkNPC('peter', 'Peter', PIER.x0 - 2.4, PIER.z0 + 4, { a: 0, look: FISHER('#6b4f3a', '#a86b3c') });
+mkNPC('zebedee', 'Zebedee', SEA.cx + 22, PIER.z0 + 5, { a: Math.PI / 2, look: FISHER('#3d5a80', '#c68642', { beardCol: '#dcdcdc', hair: '#dcdcdc' }) });
+mkNPC('james', 'James', (PIER.x0 + PIER.x1) / 2, PIER.z1 - 1.5, { a: -Math.PI / 2, look: FISHER('#588157', '#8d5524') });
+mkNPC('thomas', 'Thomas', THOMAS_HOME.x, THOMAS_HOME.z, { a: 0, look: FISHER('#9d4edd', '#6f4a2a'), y: 0.45 }); NPC.thomas.model.userData.sit = true;
+const SWIM = [[SEA.cx + 60, SEA.cz + 30], [SEA.cx + 82, SEA.cz + 52], [SEA.cx + 92, SEA.cz + 24]];
+const SWIMMERS = SWIM.map((p, i) => mkNPC('sw' + i, ['Jude', 'Simon', 'Nathan'][i], p[0], p[1], { hidden: true, look: { body: 'm', outfit: ['tee', 'tee', 'hoodie'][i], top: ['#e63946', '#f4a261', '#2a9d8f'][i], skin: ['#8d5524', '#c68642', '#5c3a21'][i] } }));
+const SHOAL = { x: SEA.cx + 118, z: SEA.cz + 6 };
+SEAW.shoal.position.set(SHOAL.x, 0, SHOAL.z);
+// courage lights for walking on water
+const ORB_TEX = glowTexture();
+const ORBS = []; for (let i = 0; i < 8; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: ORB_TEX, color: '#ffe9a8', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); sp.scale.setScalar(1.6); sp.visible = false; scene.add(sp); ORBS.push({ s: sp, x: 0, z: 0, got: true }); }
+function placeOrbs() { const a = PIER_END, b = THOMAS_HOME; ORBS.forEach((o, i) => { const f = (i + 1) / (ORBS.length + 1); o.x = a.x + (b.x - a.x) * f + Math.sin(i * 2.1) * 7; o.z = a.z + (b.z - a.z) * f + Math.cos(i * 1.7) * 5; o.got = false; o.s.visible = true; o.s.position.set(o.x, 1.2, o.z); }); }
+function clearOrbs() { ORBS.forEach(o => { o.got = true; o.s.visible = false; }); }
+P.faith = 100; let waterMission = false, sinkT = 0;
+const canWaterWalk = () => !P.car && (S.waterWalk || waterMission) && P.faith > 0;
+function sink() {
+  vfx.sparkle(P.x, 0.3, P.z, '#ffffff', 20); for (let i = 0; i < 6; i++) SEAW.foam(P.x + (Math.random() - 0.5), P.z + (Math.random() - 0.5), 0.3, 3, 1.5);
+  audio.noise(0.8, 600, 0.25, 'lowpass'); P.y = 0; P.vy = 0; P.x = PIER_FOOT.x; P.z = PIER_FOOT.z; P.faith = 100; cam.lastDrag = -99;
+  if (M && M.def.id === 'water') { failMission(); toast('You doubted and began to sink, but a hand pulled you out. “Why did you doubt?” (Matthew 14:31)', 6000); }
+  else toast('You began to sink, and found yourself safe on the pier. Keep your eyes up! 🌊', 4500);
+}
+// Joseph's grain run + blind Bartimaeus
+const findWalk = (x, z) => { for (let r = 0; r < 6; r++) for (let k = 0; k < 16; k++) { const a = k / 16 * 6.28, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (pedOK(px, pz, 'ped')) return { x: px, z: pz }; } return { x, z }; };
+{ const j = findWalk(DOORS.bakery.x + 3, DOORS.bakery.z + 1.5); mkNPC('joseph', 'Joseph', j.x, j.z, { a: Math.PI / 2, look: { look: { body: 'm', outfit: 'robe', robeCol: '#b5179e', hairStyle: 'short', skin: '#c68642', beard: true, beardCol: '#2b1a10', pattern: 'kente' } } }); }
+{ const b = findWalk(10.5 * T, 26.5 * T); mkNPC('bart', 'Bartimaeus', b.x, b.z, { a: Math.PI / 2, look: { look: { body: 'm', outfit: 'robe', robeCol: '#8d7b68', hairStyle: 'headcloth', clothCol: '#d8cdb8', skin: '#8d5524', beard: true, beardCol: '#cfcfcf', staff: true, glasses: true } } }); NPC.bart.model.userData.sit = true; }
+const GRAIN = { stops: [], k: 0 };
 const warmth = d => d < 3 ? 'Burning hot! 🔥🔥' : d < 7 ? 'Hot! 🔥' : d < 12 ? 'Warmer… ♨️' : d < 18 ? 'Warm' : d < 26 ? 'Cool' : 'Cold ❄️';
 
 /* ---------------- scrolls ---------------- */
@@ -221,7 +269,7 @@ function openBig() { if (!playing || paused) return; bigOpen = true; paused = tr
 function closeBig() { bigOpen = false; paused = false; $('bigmap').classList.add('hide'); }
 $('bigmap').addEventListener('click', e => {
   if (e.target.tagName !== 'CANVAS') { closeBig(); return; }
-  const r = e.target.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * SIZE, z = (e.clientY - r.top) / r.height * SIZE;
+  const r = e.target.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * SIZE, z = (e.clientY - r.top) / r.height * MAPH;
   if (S.wp && Math.hypot(S.wp.x - x, S.wp.z - z) < 10) { S.wp = null; toast('📍 Waypoint cleared', 1800); }
   else { S.wp = { x, z, label: '' }; routeCache = null; toast('📍 Waypoint set: follow the purple route', 2200); }
   audio.tone(880, 0.05, 'sine', 0.05); saveGame();
@@ -396,6 +444,62 @@ const MISSIONS = [
         fail() { WALL.reset(); LOAD.visible = false; P.model.userData.carry = false; toast('Out of time! Talk to Nehemiah to try again.', 4500); } },
       { text: 'Report back to Nehemiah', dest: () => NPC.nehemiah, arrive() { vfx.confetti(NPC.nehemiah.x, NPC.nehemiah.z); say('Nehemiah', 'The wall is finished! This work was done by our God. Let’s celebrate!', 5000); } },
     ], after() { WALL.complete(); LOAD.visible = false; P.model.userData.carry = false; } },
+  { id: 'net', replay: true, title: 'The Right Side', giver: 'peter',
+    talk: [['Peter', 'We fished all night on the Sea of Galilee and caught nothing. Not one fish!'], ['Peter', 'At dawn a stranger on the shore called out: “Cast the net on the right side of the boat, and you will find some.”'], ['Peter', 'Will you take me out in your boat? It’s moored by the pier.'], ['You', 'Climb aboard, Peter. Let’s go fishing!']],
+    verse: 'He said to them, “Cast the net on the right side of the boat, and you will find some.” They cast it therefore, and now they weren’t able to draw it in for the multitude of fish.', ref: 'John 21:6',
+    start() { SEAW.shoal.visible = true; SEAW.showFish(0); },
+    steps: [
+      { text: 'Ask Peter to come with you', npc: 'peter', label: 'Come along 🎣', do() { NPC.peter.follow = true; say('Peter', 'Lead the way. Your boat is on the right side of the pier.'); } },
+      { text: 'Board your boat with Peter', custom: true, target: () => P.car === harbourBoat ? PIER_END : harbourBoat, check: () => P.car === harbourBoat && NPC.peter.riding },
+      { text: 'Sail out to where the gulls are circling', dest: () => SHOAL, need: ['peter'], arrive() { say('Peter', 'Here! Stop the boat. Now cast the net on the right side!'); } },
+      { text: d => d.cast ? `Hauling in the net… ${d.fish | 0} fish!` : 'Stop the boat and cast the net on the right side', custom: true, target: () => SHOAL,
+        act: d => !d.cast && P.car === harbourBoat && dist(P, SHOAL) < 12 && Math.abs(P.speed) < 2.5 ? { label: 'Cast the net 🕸️', fn: () => { d.cast = true; d.fish = 0; audio.noise(0.6, 1200, 0.15, 'bandpass'); for (let i = 0; i < 10; i++) SEAW.foam(P.x + Math.cos(P.a + Math.PI / 2) * 3 + (Math.random() - 0.5) * 3, P.z + Math.sin(P.a + Math.PI / 2) * 3 + (Math.random() - 0.5) * 3, 0.4, 2.5, 1.4); } } : null,
+        check(d) { if (!d.cast) return false; const f0 = d.fish | 0; d.fish = Math.min(153, d.fish + 60 / 60); if ((d.fish | 0) !== f0) { SEAW.showFish(d.fish | 0); if ((d.fish | 0) % 12 === 0) audio.tone(600 + d.fish * 4, 0.05, 'sine', 0.05); } if (d.fish >= 153) { vfx.sparkle(P.x, 1.2, P.z, '#bfe9ff', 30); say('Peter', '153 fish! And the net isn’t even torn! Let’s get back to shore.', 4500); SEAW.shoal.visible = false; return true; } return false; } },
+      { text: 'Bring the catch back to the pier', dest: () => PIER_END, need: ['peter'], arrive() { vfx.confetti(P.x, P.z); say('Peter', 'Wait till the others see this! Breakfast on the beach, everyone!', 4500); } },
+    ], after() { SEAW.shoal.visible = false; SEAW.showFish(0); NPC.peter.follow = NPC.peter.riding = false; NPC.peter.x = PIER.x0 - 2.4; NPC.peter.z = PIER.z0 + 4; },
+    fail() { SEAW.shoal.visible = false; SEAW.showFish(0); NPC.peter.follow = NPC.peter.riding = false; NPC.peter.x = PIER.x0 - 2.4; NPC.peter.z = PIER.z0 + 4; } },
+  { id: 'storm', replay: true, title: 'Peace, Be Still', giver: 'zebedee',
+    talk: [['Zebedee', 'A furious squall just came down on the lake! Waves are breaking over the boats!'], ['Zebedee', 'My crew’s boat overturned out there. Jude, Simon and Nathan are in the water!'], ['Zebedee', 'Take your boat and pull them out before the waves wear them out. Hurry!'], ['You', 'I’m going! Hold on, lads!']],
+    verse: 'He awoke, and rebuked the wind, and said to the sea, “Peace! Be still!” The wind ceased, and there was a great calm.', ref: 'Mark 4:39',
+    start() { weather.storm(true); flipped.hidden = false; SWIMMERS.forEach((n, i) => { release(n.id, { x: SWIM[i][0], z: SWIM[i][1] }); n.swim = true; }); },
+    steps: [
+      { text: d => P.car === harbourBoat ? `Pull the crew out of the water (${d.n || 0}/3). Pull alongside and stop.` : 'Get in your boat at the pier', boat: true, many: () => SWIMMERS.filter(n => n.swim), label: 'Pull aboard 🛟', timer: 170,
+        do(n, d) { n.swim = false; n.follow = true; n.riding = true; d.n = (d.n || 0) + 1; audio.pickup(); floatAt(P, `🛟 ${d.n}/3`); say(n.name, pick(['Thank God you came!', 'I couldn’t hold on much longer!', 'The waves… I thought I was finished!'])); }, done: d => d.n >= 3,
+        fail() { weather.storm(false); flipped.hidden = true; SWIMMERS.forEach(n => { n.swim = false; n.hidden = true; n.follow = n.riding = false; }); toast('The crew drifted to shore on the wreck. Talk to Zebedee to try again.', 4500); } },
+      { text: 'Bring the crew safely back to the pier', dest: () => PIER_END, need: SWIMMERS.map(n => n.id), timer: 120,
+        arrive() { say('Zebedee', 'All three safe! And look… the wind has died down. A great calm!', 5000); setTimeout(() => weather.storm(false), 1500); vfx.confetti(P.x, P.z); },
+        fail() { weather.storm(false); flipped.hidden = true; SWIMMERS.forEach(n => { n.swim = false; n.hidden = true; n.follow = n.riding = false; }); } },
+    ], after() { weather.storm(false); flipped.hidden = true; SWIMMERS.forEach((n, i) => { n.swim = false; n.follow = n.riding = false; n.hidden = false; n.x = PIER.x0 - 4 - i * 1.2; n.z = PIER.z0 + 7; n.happy = true; }); } },
+  { id: 'water', replay: true, title: 'Walk on Water', giver: 'james',
+    talk: [['James', 'Thomas went fishing at dawn. Now his motor’s dead out there, and the wind is too strong for another boat.'], ['James', 'Remember when Peter stepped out of the boat and walked on the water? He only sank when he looked at the waves.'], ['James', 'Step off the end of this pier and walk to Thomas. Keep moving and keep your eyes up. If you stand still and doubt, you’ll sink.'], ['James', 'Grab the lights of courage on the way. They’ll lift your faith.'], ['You', 'By faith… here I go!']],
+    verse: 'He said, “Come!” Peter stepped down from the boat and walked on the waters to come to Jesus.', ref: 'Matthew 14:29',
+    start() { waterMission = true; P.faith = 100; placeOrbs(); weather.target = 0.55; Object.assign(thomasBoat, THOMAS_HOME); thomasBoat.own = false; NPC.thomas.hidden = false; NPC.thomas.x = THOMAS_HOME.x; NPC.thomas.z = THOMAS_HOME.z; },
+    steps: [
+      { text: () => P.onWater ? `Walk to Thomas’s boat. Faith ${P.faith | 0}% ✨` : 'Walk off the end of the pier, onto the water, towards Thomas', custom: true, timer: 150, target: () => thomasBoat,
+        check() { if (P.car || dist(P, thomasBoat) > 5) return false; say('Thomas', 'You… walked here? On the water?! I can hardly believe my eyes!', 4500); NPC.thomas.hidden = true; NPC.thomas.follow = true; thomasBoat.own = true; clearOrbs(); audio.passed(); return true; },
+        fail() { waterMission = false; clearOrbs(); weather.target = 0; } },
+      { text: 'Get into Thomas’s boat with him', custom: true, target: () => thomasBoat, check: () => { if (P.car === thomasBoat) { NPC.thomas.hidden = false; NPC.thomas.riding = true; NPC.thomas.model.userData.sit = true; return true; } return false; } },
+      { text: 'Row Thomas’s boat back to the pier', dest: () => PIER_END, need: ['thomas'], arrive() { say('Thomas', 'I doubted… but now I believe. Thank you, friend!', 4500); vfx.confetti(P.x, P.z); weather.target = 0; } },
+    ], after() { waterMission = false; clearOrbs(); weather.target = 0; S.waterWalk = true; saveGame(); thomasBoat.own = false; NPC.thomas.follow = NPC.thomas.riding = false; NPC.thomas.hidden = true; setTimeout(() => modal('<h2>🌊 New ability: Walk on Water</h2><p>Step off any beach, pier or boat and walk across the Sea of Galilee. Keep moving to keep your faith up. Stand still too long and you’ll start to sink!</p>', [{ label: 'Amazing!' }]), 6500); } },
+  { id: 'grain', replay: true, title: "Joseph's Storehouse", giver: 'joseph',
+    talk: [['Joseph', 'The harvest failed in the hill villages, and families are going hungry.'], ['Joseph', 'Years ago God helped me store grain for a famine. Now let’s share it!'], ['Joseph', 'Load these sacks into your car and get them to five homes before nightfall. Drive safely, but hurry!'], ['You', 'Five homes, fresh grain. Let’s go!']],
+    verse: 'The famine was over all the surface of the earth. Joseph opened all the store houses, and sold to the Egyptians.', ref: 'Genesis 41:56',
+    start() { const pool = CURBS.filter(c => dist(c, NPC.joseph) > 60).sort(() => Math.random() - 0.5); GRAIN.stops = []; for (const c of pool) { if (GRAIN.stops.every(o => dist(o, c) > 45)) GRAIN.stops.push({ x: c.x, z: c.z }); if (GRAIN.stops.length === 5) break; } GRAIN.k = 0; },
+    steps: [
+      { text: 'Get in your car to load the grain', custom: true, target: () => myCar, check: () => P.car === myCar ? (toast('🌾 Five sacks of grain loaded!', 2000), true) : false },
+      { text: d => `Deliver grain to the hungry homes (${GRAIN.k}/5)`, custom: true, timer: 210, target: () => GRAIN.stops[GRAIN.k], next: () => GRAIN.stops[GRAIN.k + 1],
+        check() { const st = GRAIN.stops[GRAIN.k]; if (st && dist(P, st) < (P.car ? 8 : 4) && Math.abs(P.speed) < 3) { GRAIN.k++; audio.pickup(); floatAt(P, `🌾 ${GRAIN.k}/5`); vfx.sparkle(st.x, 1, st.z, '#ffd46b', 16); addGrace(5, P); say('', pick(['“God bless you! The children will eat tonight.”', '“Grain! Thank you, thank you!”', '“We were praying for this very thing!”', '“You’re an answer to prayer.”'])); } return GRAIN.k >= 5; },
+        fail() { toast('Some families are still waiting. Talk to Joseph to try again.', 4000); } },
+      { text: 'Return to Joseph at the bakery', dest: () => NPC.joseph, arrive() { vfx.confetti(NPC.joseph.x, NPC.joseph.z); say('Joseph', 'What man meant for evil, God meant for good. Thank you, friend!', 4500); } },
+    ] },
+  { id: 'bart', replay: true, title: 'Bartimaeus Sees', giver: 'bart',
+    talk: [['Bartimaeus', 'Who’s there? I can’t see you. I’ve been blind since I was a boy.'], ['Bartimaeus', 'They say the eye doctors at Mercy Hospital can help people like me, but I can’t find my way there alone.'], ['Bartimaeus', 'Will you walk with me? Slowly, please. Cars frighten me, so I’d rather go on foot.'], ['You', 'Take my arm, Bartimaeus. We’ll go together.']],
+    verse: 'Jesus said to him, “Go your way. Your faith has made you well.” Immediately he received his sight.', ref: 'Mark 10:52',
+    start() { NPC.bart.model.userData.sit = false; NPC.bart.noCar = true; NPC.bart.speed = 2.6; },
+    steps: [
+      { text: 'Offer Bartimaeus your arm', npc: 'bart', label: 'Take my arm 🤝', do() { NPC.bart.follow = true; say('Bartimaeus', 'Thank you. Lead on, and tell me when there’s a kerb!'); } },
+      { text: () => P.car ? 'Bartimaeus won’t ride in a car. Walk with him!' : 'Walk Bartimaeus to Mercy Hospital, on foot', dest: () => DOORS.hospital, need: ['bart'], arrive() { NPC.bart.follow = false; NPC.bart.happy = true; vfx.sparkle(NPC.bart.x, 1.8, NPC.bart.z, '#ffffff', 40); say('Bartimaeus', 'I can see! I can SEE! The sky… the trees… your face! Praise God!', 5500); NPC.bart.model.userData.cheer = true; setTimeout(() => NPC.bart.model.userData.cheer = false, 6000); } },
+    ], after() { NPC.bart.follow = false; NPC.bart.noCar = false; NPC.bart.model.userData.glasses = false; } },
 ];
 const XM = XMAS ? buildChristmas(scene, Wd, T) : null;
 if (XMAS) {
@@ -430,7 +534,7 @@ function completeMission() {
 const TIMED = { race: 1, ambulance: 1, noah: 1, wall: 1 };
 const fmtT = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 function finale() { modal(`<h2>Well done, good and faithful servant!</h2><p>You’ve finished every story mission in Kingdom Streets. Keep exploring: find all 12 hidden scrolls, give Good Neighbour rides, and help anyone with a bubble over their head.</p><blockquote>“…because you did it to one of the least of these my brothers, you did it to me.”<cite>Matthew 25:40 (WEB)</cite></blockquote>`, [{ label: 'Keep exploring' }]); }
-function failMission() { const s = curStep(), m = M.def; M = null; s.fail && s.fail(); m.cool = true; audio.fail(); banner('MISSION FAILED', 'Try again', 'fail'); }
+function failMission() { const s = curStep(), m = M.def; M = null; s.fail && s.fail(); m.fail && m.fail(); m.cool = true; audio.fail(); banner('MISSION FAILED', 'Try again', 'fail'); }
 const withPlayer = n => n.riding || n.carried || (!P.car && dist(n, P) < 10);
 function objective() {
   if (!M) {
@@ -440,7 +544,7 @@ function objective() {
     return null;
   }
   const s = curStep(), title = M.def.title;
-  if (s.dest) { for (const id of s.need || []) { const n = NPC[id]; if (!withPlayer(n)) return { text: `Go back for ${n.name}${P.car ? ' (stop beside them)' : ''}`, tgt: n, title }; } return { text: s.text, tgt: s.dest(), title }; }
+  if (s.dest) { for (const id of s.need || []) { const n = NPC[id]; if (!withPlayer(n)) return { text: `Go back for ${n.name}${P.car ? ' (stop beside them)' : ''}`, tgt: n, title }; } return { text: typeof s.text === 'function' ? s.text(M.data) : s.text, tgt: s.dest(), title }; }
   if (s.many) { for (const id of s.need || []) { const n = NPC[id]; if (!withPlayer(n)) return { text: `Go back for ${n.name}${P.car ? ' (stop beside them)' : ''}`, tgt: n, title }; } let best = null, bd = 1e9; for (const n of s.many()) { const d = dist(n, P); if (d < bd) { bd = d; best = n; } } return { text: s.text(M.data), tgt: best, title }; }
   if (s.custom) return { text: typeof s.text === 'function' ? s.text(M.data) : s.text, tgt: s.target(M.data), next: s.next && s.next(M.data), title };
   return { text: typeof s.text === 'function' ? s.text(M.data) : s.text, tgt: NPC[s.npc], title };
@@ -451,7 +555,7 @@ const DOOR_NAMES = { father: "the Father's House", bakery: 'the Bakery', school:
 const RIDES = { active: false, fare: null, state: 'none', dest: null, destName: '', wait: 0 };
 function toggleRides() {
   if (M) { toast('Finish your current mission first.'); return; }
-  if (!P.car || !P.car.own) { toast('Get in your own car first.'); return; }
+  if (!P.car || !P.car.own || P.car.boat) { toast('Get in your own car first.'); return; }
   if (RIDES.active) { endRides(); toast('Good Neighbour Rides ended.'); return; }
   RIDES.active = true; banner('GOOD NEIGHBOUR RIDES', 'Give free lifts to people waving 🙋', 'start'); spawnFare();
 }
@@ -577,7 +681,19 @@ function enterCar(c) {
   for (const n of npcs) if (n.follow && !n.carried && !n.noCar && dist(n, P) < 12) n.riding = true;
   cam.lastDrag = -99;
 }
+function boatExitSpot(c) {
+  for (const r of [2.4, 3.4, 4.6]) for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2, x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r; if (!blocked(x, z, 0.4)) return { x, z }; }
+  return null;
+}
 function exitCar() {
+  if (P.car && P.car.boat) {
+    const c = P.car; let sp = boatExitSpot(c);
+    if (!sp && (S.waterWalk || waterMission)) { const a = c.a + Math.PI / 2; sp = { x: c.x + Math.cos(a) * 2.2, z: c.z + Math.sin(a) * 2.2 }; P.faith = Math.max(P.faith, 60); toast('You step out onto the water… keep moving, eyes up! 🌊', 3500); }
+    if (!sp) { toast('Sail to the pier or the beach to get out.', 2500); return; }
+    audio.door(); P.x = sp.x; P.z = sp.z; c.vx = c.vz = 0; P.speed = 0; P.car = null; P.model.visible = true; halo.visible = true;
+    let k = 0; for (const n of npcs) if (n.riding && !n.carried) { n.riding = false; const q = boatExitSpot(c) || sp; n.x = q.x + (k % 2) * 0.8; n.z = q.z + Math.floor(k / 2) * 0.8; n.model.userData.sit = false; n.swim = false; k++; }
+    return;
+  }
   audio.door(); const c = P.car, s = Math.sin(c.a), co = Math.cos(c.a); let ok = false;
   for (const [ox, oz] of [[s, -co], [-s, co], [-co, -s], [co, s]]) { const x = c.x + ox * 2.2, z = c.z + oz * 2.2; if (!blocked(x, z, 0.4)) { P.x = x; P.z = z; ok = true; break; } }
   if (!ok) { P.x = c.x; P.z = c.z; }
@@ -586,14 +702,17 @@ function exitCar() {
   for (const n of npcs) if (n.carried) n.riding = false;
 }
 function candidate() {
-  if (P.car) return Math.abs(P.speed) < 7 ? { label: 'Exit car', fn: exitCar } : null;
   const s = curStep();
+  if (s && s.act) { const a = s.act(M.data); if (a) return a; }
+  if (P.car && P.car.boat && s && s.many && s.boat && Math.abs(P.speed) < 4) for (const n of s.many()) if (dist(n, P) < 5.5) return { label: s.label, fn: () => { s.do(n, M.data); if (s.done(M.data)) advance(); } };
+  if (P.car) return Math.abs(P.speed) < (P.car.boat ? 3 : 7) ? (P.car.boat ? (boatExitSpot(P.car) || S.waterWalk || waterMission ? { label: boatExitSpot(P.car) ? 'Get out' : 'Step onto the water', fn: exitCar } : null) : { label: 'Exit car', fn: exitCar }) : null;
   if (s && s.npc) { const n = NPC[s.npc]; if (!n.follow && !n.hidden && dist(n, P) < 2.8) return { label: s.label, fn: () => { s.do(M.data); advance(); } }; }
-  if (s && s.many && (s.need || []).every(id => withPlayer(NPC[id]))) for (const n of s.many()) if (dist(n, P) < 2.8) return { label: s.label, fn: () => { s.do(n, M.data); if (s.done(M.data)) advance(); } };
+  if (s && s.many && !s.boat && (s.need || []).every(id => withPlayer(NPC[id]))) for (const n of s.many()) if (dist(n, P) < 2.8) return { label: s.label, fn: () => { s.do(n, M.data); if (s.done(M.data)) advance(); } };
   const ec = evCandidate(); if (ec) return ec;
   if (XMAS && XM && !S.knelt && dist(P, XM.stable) < 4) return { label: 'Kneel & worship', fn: () => { S.knelt = true; verseCard('For there is born to you today, in David’s city, a Savior, who is Christ the Lord.', 'Luke 2:11', 8000); addGrace(25, P); vfx.sparkle(XM.stable.x, 1.5, XM.stable.z, '#fff1c4', 30); audio.passed(); } };
   for (const p of peds) if (p.needy && !p.down && dist(p, P) < 2.6) return { label: 'Help ' + p.needy.e, fn: () => helpPed(p) };
-  for (const c of cars) if (!c.ai && dist(c, P) < 4.3) return c.own ? { label: 'Enter car', fn: () => enterCar(c) } : { label: 'Take car', fn: () => toast(c === coachCar ? '“You shall not steal.” (Exodus 20:15) Ask Coach Paul first! 😄' : '“You shall not steal.” (Exodus 20:15) Use your own blue car! 😄', 3500) };
+  for (const c of cars) if (c.boat && !c.hidden && dist(c, P) < 5) return c.own ? { label: 'Board boat ⛵', fn: () => enterCar(c) } : { label: 'Board boat', fn: () => toast(`That’s ${c.name}. Ask before you borrow it!`, 2500) };
+  for (const c of cars) if (!c.ai && !c.boat && dist(c, P) < 4.3) return c.own ? { label: 'Enter car', fn: () => enterCar(c) } : { label: 'Take car', fn: () => toast(c === coachCar ? '“You shall not steal.” (Exodus 20:15) Ask Coach Paul first! 😄' : '“You shall not steal.” (Exodus 20:15) Use your own blue car! 😄', 3500) };
   for (const c of cars) if (c.ai && dist(c, P) < 3.2) return { label: 'Take car', fn: () => toast('“You shall not steal.” (Exodus 20:15) Use your own blue car! 😄', 3500) };
   return null;
 }
@@ -615,6 +734,7 @@ const goFor = (d, toC) => { const ax = d % 2 === 0 ? 'ew' : 'ns'; return phase =
 
 let kbMove = false;
 function updatePlayerFoot(dt, iv) {
+  FLAGS.waterWalk = canWaterWalk();
   const mag = Math.min(1, Math.hypot(iv.x, iv.y));
   let sp = 0;
   if (joy.id === null && mag > 0.1) {
@@ -632,11 +752,22 @@ function updatePlayerFoot(dt, iv) {
     if (P.y === 0) { P.stepT = (P.stepT || 0) - dt * sp; if (P.stepT <= 0) { audio.step(); P.stepT = 1.6; } }
   }
   P.speed = sp; distAcc.walk += sp * dt; if (distAcc.walk > 25) { dailyEvent('walk', Math.floor(distAcc.walk)); distAcc.walk = 0; }
+  FLAGS.waterWalk = false;
+  // walking on water: faith drains when you stand still or the storm roars, refills on land
+  const onWater = tileAt(P.x, P.z) === SEA_T; P.onWater = onWater;
+  if (onWater) {
+    const drain = (sp < 0.6 ? 9 : 1.6) + weather.rain * 3.5 - (has('faith') ? 0.8 : 0);
+    P.faith = Math.max(0, P.faith - drain * dt);
+    if (sp > 0.6 && Math.random() < dt * 6) SEAW.foam(P.x, P.z, 0.25, 1.4, 1);
+    for (const o of ORBS) if (!o.got && Math.hypot(o.x - P.x, o.z - P.z) < 2) { o.got = true; o.s.visible = false; P.faith = Math.min(100, P.faith + 35); audio.chime(); floatAt(P, '✨ Courage!'); vfx.sparkle(o.x, 1.2, o.z, '#ffe9a8', 16); }
+    if (P.faith <= 0) { sinkT += dt; if (sinkT > 0.8) { sinkT = 0; sink(); return; } } else sinkT = 0;
+  } else P.faith = Math.min(100, P.faith + 30 * dt);
   P.vy -= 15 * dt; P.y = Math.max(0, P.y + P.vy * dt); if (P.y === 0) P.vy = 0;
   for (const c of cars) for (const k of circles(c)) { const d = Math.hypot(P.x - k.x, P.z - k.z); if (d < 1.5 && d > 0.001) moveEnt(P, (P.x - k.x) / d * (1.5 - d), (P.z - k.z) / d * (1.5 - d), 0.38); }
 }
 function updatePlayerCar(dt, iv) {
   const c = P.car;
+  if (c.boat) { updateBoat(c, dt, iv); return; }
   const fx = Math.cos(c.a), fz = Math.sin(c.a), rx = -fz, rz = fx;
   let fwd = c.vx * fx + c.vz * fz, lat = c.vx * rx + c.vz * rz;
   const thr = -iv.y, steerIn = iv.x, hb = iv.brake;
@@ -687,6 +818,31 @@ function updatePlayerCar(dt, iv) {
   audio.engine(true, fwd, Math.max(0, thr));
   c.m.userData.tail.emissiveIntensity = (hb || (thr < -0.05 && fwd > 0.5)) ? 3 : 0.3 + night * 1.2;
 }
+function boatBlocked(x, z, a, len) {
+  const co = Math.cos(a), sn = Math.sin(a), hl = len / 2;
+  for (const [f, l] of [[hl, 0], [-hl, 0], [0, 1.1], [0, -1.1], [hl * 0.5, 0.9], [hl * 0.5, -0.9]]) { const px = x + co * f - sn * l, pz = z + sn * f + co * l; if (!inSea(px, pz, 1) || onPier(px, pz, 0.6)) return true; }
+  return false;
+}
+function updateBoat(c, dt, iv) {
+  let fwd = c.vx * Math.cos(c.a) + c.vz * Math.sin(c.a), lat = -c.vx * Math.sin(c.a) + c.vz * Math.cos(c.a);
+  const thr = -iv.y, storm = weather.rain;
+  if (thr > 0.05) fwd += 7 * thr * dt * Math.max(0.1, 1 - fwd / (has('self') ? 19 : 16)); else if (thr < -0.05) fwd = Math.max(-5, fwd - 6 * dt * -thr);
+  fwd -= fwd * (0.45 + (iv.brake ? 1.6 : 0)) * dt; lat *= Math.exp(-2.4 * dt);
+  c.steer += (iv.x - c.steer) * Math.min(1, dt * 4);
+  const turn = c.steer * 0.85 * clamp(Math.abs(fwd) / 5, 0.25, 1) * (fwd < -0.2 ? -1 : 1);
+  const na = c.a + turn * dt; if (!boatBlocked(c.x, c.z, na, c.len)) c.a = na;
+  // storm pushes the boat around
+  const gust = storm * Math.sin(performance.now() / 1300) * 1.4;
+  let vx = Math.cos(c.a) * fwd - Math.sin(c.a) * lat + gust * 0.6, vz = Math.sin(c.a) * fwd + Math.cos(c.a) * lat + gust * 0.3;
+  const sp0 = Math.hypot(vx, vz);
+  if (!boatBlocked(c.x + vx * dt, c.z + vz * dt, c.a, c.len)) { c.x += vx * dt; c.z += vz * dt; } else { vx *= -0.3; vz *= -0.3; fwd *= -0.3; if (sp0 > 4) { audio.bump(); cam.shake = 0.4; } }
+  c.vx = vx; c.vz = vz; P.speed = fwd; P.x = c.x; P.z = c.z; P.a = c.a;
+  c.roll += (clamp(-c.steer * Math.abs(fwd) * 0.012, -0.12, 0.12) - c.roll) * Math.min(1, dt * 3);
+  c.pitch += (clamp(fwd * 0.004, -0.02, 0.06) - c.pitch) * Math.min(1, dt * 3);
+  c.fxT -= dt; if (c.fxT <= 0 && Math.abs(fwd) > 1.2) { c.fxT = 0.06; const co = Math.cos(c.a), sn = Math.sin(c.a); SEAW.foam(c.x - co * 3.6, c.z - sn * 3.6, 0.5, 1.6 + Math.abs(fwd) * 0.12, 2.2); if (Math.abs(fwd) > 6) for (const sd of [-1, 1]) SEAW.foam(c.x + co * 3 - sn * sd * 1.1, c.z + sn * 3 + co * sd * 1.1, 0.25, 1.2, 0.9); }
+  audio.engine(true, Math.abs(fwd) * 0.8, Math.max(0, thr));
+  distAcc.drive += Math.abs(fwd) * dt * 0.5;
+}
 function updateAI(c, dt) {
   const [dx, dz] = DIRS[c.d], sgn = dx || dz;
   let target = 11;
@@ -734,6 +890,7 @@ function updateAI(c, dt) {
   c.x += Math.cos(c.a) * c.v * dt; c.z += Math.sin(c.a) * c.v * dt;
   c.m.userData.tail.emissiveIntensity = target < c.v - 1 ? 2.6 : 0.3 + night * 1.2;
 }
+let recycleT = 0, recycleI = 0;
 function updatePeds(dt) {
   const pc = P.car, psp = Math.abs(P.speed);
   for (const p of peds) {
@@ -741,8 +898,19 @@ function updatePeds(dt) {
     if (p.down > 0) { p.down -= dt; if (p.down <= 0) { p.down = 0; poseLying(p.model, false); } continue; }
     if (p.needy) { p.sp = 0; p.a += clamp(angDiff(Math.atan2(P.z - p.z, P.x - p.x), p.a), -2 * dt, 2 * dt); continue; }
     if (far) continue;
-    let spd = p.kind === 'ped' ? 1.4 : 0.6; p.t -= dt;
-    if (p.t <= 0) { p.a = Math.random() * 6.283; p.t = 2 + Math.random() * 6; p.mv = Math.random() < 0.75; }
+    const rainy = weather.rain > 0.3;
+    if (p.umb) p.umb.visible = rainy && p.role !== 'sit';
+    let spd = p.kind === 'ped' ? (p.role === 'jog' ? 3.3 : rainy ? 2.1 : 1.4) : 0.6; p.t -= dt;
+    if (p.role === 'dog') { const o = p.owner, d = dist(p, o); p.sp = 0; if (d > 1.6) { p.a = Math.atan2(o.z - p.z, o.x - p.x); const s2 = Math.min(d * 2, (o.sp || 1.4) * 1.3 + 0.5), nx = p.x + Math.cos(p.a) * s2 * dt, nz = p.z + Math.sin(p.a) * s2 * dt; if (d > 8) { p.x = o.x; p.z = o.z; } else { p.x = nx; p.z = nz; p.sp = s2; } } continue; }
+    if (p.role === 'sit' || p.role === 'wait' || p.role === 'browse' || p.role === 'chat') {
+      p.sp = 0; if (p.role === 'chat') { if (p.t <= 0) { p.t = 1.5 + Math.random() * 3; p.model.userData.talk = Math.random() < 0.55; if (p.model.userData.talk && p.pal) p.pal.model.userData.talk = false; } if (p.pal) p.a = Math.atan2(p.pal.z - p.z, p.pal.x - p.x); }
+      else if (p.role === 'browse' && p.t <= 0) { p.t = 4 + Math.random() * 6; const st = pick(SITES.market.stalls), a = Math.random() * 6.28, x = st.x + Math.cos(a) * 3.2, z = st.z + Math.sin(a) * 3.2; if (pedOK(x, z, 'ped')) { p.tx = x; p.tz = z; } }
+      if (p.role === 'browse' && p.tx !== undefined) { const d = Math.hypot(p.tx - p.x, p.tz - p.z); if (d > 0.3) { p.a = Math.atan2(p.tz - p.z, p.tx - p.x); p.x += Math.cos(p.a) * 1.2 * dt; p.z += Math.sin(p.a) * 1.2 * dt; p.sp = 1.2; } }
+      if (p.role === 'wait' && p.t <= 0) { p.t = 3 + Math.random() * 5; p.a += (Math.random() - 0.5) * 1.2; }
+      if (pc && psp > 1.5 && dist(p, pc) < 3 && p.role !== 'sit') { const d = dist(p, pc), nx = p.x + (p.x - pc.x) / d * 1.5, nz = p.z + (p.z - pc.z) / d * 1.5; if (pedOK(nx, nz, 'ped')) { p.x = nx; p.z = nz; } }
+      continue;
+    }
+    if (p.t <= 0) { const axis = Math.random() < 0.8; p.a = axis ? Math.round(p.a / (Math.PI / 2)) * Math.PI / 2 + (Math.random() < 0.7 ? 0 : (Math.random() < 0.5 ? 1 : -1) * Math.PI / 2) : Math.random() * 6.283; p.t = (p.role === 'jog' ? 8 : 5) + Math.random() * 9; p.mv = p.role === 'jog' || Math.random() < 0.88; }
     if (pc && psp > 1.5) {
       const d = dist(p, pc);
       if (d < 9) { p.a = Math.atan2(p.z - pc.z, p.x - pc.x) + (Math.random() - 0.5) * 0.6; p.mv = true; p.t = 1; spd = p.kind === 'ped' ? 5.5 : 3.5; }
@@ -755,6 +923,16 @@ function updatePeds(dt) {
     if (p.mv) {
       const nx = p.x + Math.cos(p.a) * spd * dt, nz = p.z + Math.sin(p.a) * spd * dt;
       if (pedOK(nx, nz, p.kind)) { p.x = nx; p.z = nz; p.sp = spd; } else { p.a += Math.PI * (0.5 + Math.random()); p.t = 1.5; }
+    }
+  }
+  // keep the streets around the player busy: quietly move far-away walkers to just outside the view
+  recycleT -= dt;
+  if (recycleT <= 0) {
+    recycleT = 0.25; const R0 = Q.view * 0.55, R1 = Q.view * 0.95;
+    for (let k = 0; k < 3; k++) {
+      const p = peds[(recycleI = (recycleI + 1) % peds.length)];
+      if (p.kind !== 'ped' || p.role !== 'walk' || p.needy || p.down || Math.hypot(p.x - P.x, p.z - P.z) < Q.view * 1.3) continue;
+      for (let tries = 0; tries < 20; tries++) { const a = Math.random() * 6.28, r = R0 + Math.random() * (R1 - R0), x = P.x + Math.cos(a) * r, z = P.z + Math.sin(a) * r; if (!pedOK(x, z, 'ped')) continue; _sph.center.set(x, 1, z); if (_frus.intersectsSphere(_sph) && r < Q.view * 0.8) continue; p.x = x; p.z = z; p.a = Math.floor(Math.random() * 4) * Math.PI / 2; for (const d of peds) if (d.owner === p) { d.x = x; d.z = z; } break; }
     }
   }
   needyT -= dt;
@@ -887,12 +1065,18 @@ const _pm = new THREE.Matrix4(), _frus = new THREE.Frustum(), _sph = new THREE.S
 function syncVisuals(dt, t) {
   const vd = Q.view, near = (o, r = vd) => Math.abs(o.x - P.x) < r && Math.abs(o.z - P.z) < r;
   // player
-  if (!P.car) { P.model.position.set(P.x, P.y + 0.18, P.z); P.model.rotation.y = -P.a; animatePerson(P.model, P.y > 0 ? 0 : P.speed, dt); halo.position.set(P.x, 0.22, P.z); }
+  if (!P.car) { const dip = P.onWater ? -Math.pow(1 - P.faith / 100, 2) * 1.3 - sinkT * 0.8 + 0.06 : 0; P.model.position.set(P.x, P.y + 0.18 + dip, P.z); P.model.rotation.y = -P.a; animatePerson(P.model, P.y > 0 ? 0 : P.speed, dt); halo.position.set(P.x, 0.22, P.z); }
   // cars
   const hl = night * 3.2;
   for (const c of cars) {
-    const vis = near(c, vd + 20); c.m.visible = vis; if (!vis) continue;
+    const vis = !c.hidden && near(c, vd + 40); c.m.visible = vis; if (!vis) continue;
     c.m.position.set(c.x, 0, c.z); c.m.rotation.y = -c.a;
+    if (c.boat) {
+      const st = weather.rain, wv = waveY(c.x, c.z, t, st);
+      c.m.position.y = (c.flip ? -0.35 : -0.12) + wv; c.m.rotation.z = (c === P.car ? c.pitch : 0) + Math.sin(t * 1.3 + c.x) * (0.025 + st * 0.08);
+      c.m.rotation.x = (c.flip ? Math.PI : 0) + (c === P.car ? c.roll : 0) + Math.cos(t * 1.1 + c.z) * (0.03 + st * 0.1);
+      c.m.userData.head.emissiveIntensity = 0.2 + hl; continue;
+    }
     const sp = c.ai ? c.v : (c === P.car ? P.speed : 0);
     c.spin += sp * dt / 0.37;
     for (const w of c.m.userData.wheels) { w.userData.wheel.rotation.y = -c.spin; if (w.userData.front) w.rotation.y = -(c === P.car ? c.steer * 0.5 : 0); }
@@ -911,11 +1095,18 @@ function syncVisuals(dt, t) {
     p.adt = (p.adt || 0) + dt;
     if (!inView || (far && (frameN + i) % 3)) continue;
     const adt = p.adt; p.adt = 0; animN++;
-    if (p.kind === 'ped') animatePerson(p.model, p.sp, adt); else { const u = p.model.userData; u.phase += adt * p.sp * 6; u.body.position.y = (p.kind === 'pig' ? 0.55 : 0.75) + Math.abs(Math.sin(u.phase)) * 0.06; }
+    if (p.role === 'sit') p.model.position.y = p.beach ? 0.05 : 0.38;
+    if (p.kind === 'dog') { const u = p.model.userData; u.phase += adt * (2 + p.sp * 8); u.body.position.y = 0.36 + Math.abs(Math.sin(u.phase)) * (p.sp ? 0.04 : 0); u.tail.rotation.x = Math.sin(u.phase * 2.5) * 0.6; u.legs.forEach((l, i) => l.rotation.z = p.sp ? Math.sin(u.phase + (i % 2 ? 0 : Math.PI) + (i > 1 ? Math.PI : 0)) * 0.5 : 0); }
+    else if (p.kind === 'ped') animatePerson(p.model, p.sp, adt); else { const u = p.model.userData; u.phase += adt * p.sp * 6; u.body.position.y = (p.kind === 'pig' ? 0.55 : 0.75) + Math.abs(Math.sin(u.phase)) * 0.06; }
   }
   // npcs
-  const showGiver = !M && playing;
+  const showGiver = !M && playing; const boatRiders = npcs.filter(n => n.riding && !n.hidden);
   for (const n of npcs) {
+    if (n.riding && P.car && P.car.boat && !n.hidden) {
+      const c = P.car, k = boatRiders.indexOf(n), seat = [[-1.9, 0], [0.6, 0.5], [0.6, -0.5], [1.6, 0]][k % 4], co = Math.cos(c.a), sn = Math.sin(c.a);
+      n.model.visible = true; n.model.position.set(c.x + co * seat[0] - sn * seat[1], c.m.position.y + 0.25, c.z + sn * seat[0] + co * seat[1]); n.model.rotation.y = -c.a; n.model.userData.sit = true; animatePerson(n.model, 0, dt); n.bubble.visible = false; continue;
+    }
+    if (n.swim && !n.hidden) { n.model.visible = near(n); n.model.position.set(n.x, -1.12 + waveY(n.x, n.z, t, weather.rain), n.z); n.model.rotation.y = -n.a + Math.sin(t * 2) * 0.3; n.model.userData.wave = true; animatePerson(n.model, 0, dt); if (Math.random() < dt * 3) SEAW.foam(n.x, n.z, 0.3, 1.2, 1); n.bubble.visible = true; if (n.bubble.userData.e !== '🛟') { setBubble(n.bubble, '🛟', '#bde0fe'); n.bubble.userData.e = '🛟'; } n.bubble.position.y = 3 + Math.sin(t * 3) * 0.12; continue; }
     const vis = !n.hidden && !n.riding && near(n); n.model.visible = vis;
     if (n.carried && !P.car && !n.hidden) { n.model.visible = true; n.model.position.set(P.x, P.y + 1.35, P.z); n.model.rotation.y = -P.a + Math.PI / 2; n.model.scale.setScalar(0.8); if (n.label) n.label.visible = false; continue; }
     n.model.scale.setScalar(1); if (n.label) n.label.visible = true;
@@ -1021,12 +1212,15 @@ function routeFor(ob) {
   return routeCache.pts;
 }
 const big = $('bigmap'), bctx = big.querySelector('canvas').getContext('2d');
+const MAPH = SEA.cz + SEA.rz - 16;
+function paintSea(g, k) { g.fillStyle = '#d9c393'; g.beginPath(); g.ellipse(SEA.cx * k, SEA.cz * k, (SEA.rx + 20) * k, (SEA.rz + 20) * k, 0, 0, 7); g.fill(); g.fillStyle = '#2f7896'; g.beginPath(); g.ellipse(SEA.cx * k, SEA.cz * k, SEA.rx * k, SEA.rz * k, 0, 0, 7); g.fill(); g.fillStyle = '#8a6440'; g.fillRect(PIER.x0 * k, PIER.z0 * k, (PIER.x1 - PIER.x0) * k, (PIER.z1 - PIER.z0) * k); }
 function drawBig(ob) {
   const cvs = big.querySelector('canvas'), dpr = Math.min(2, devicePixelRatio || 1);
-  const size = Math.min(innerWidth - 24, innerHeight - 90);
-  if (cvs.width !== Math.round(size * dpr)) { cvs.width = cvs.height = Math.round(size * dpr); cvs.style.width = cvs.style.height = size + 'px'; }
-  const k = cvs.width / SIZE; bctx.setTransform(1, 0, 0, 1, 0, 0); bctx.clearRect(0, 0, cvs.width, cvs.height);
-  bctx.imageSmoothingEnabled = false; bctx.drawImage(mapImg, 0, 0, cvs.width, cvs.height);
+  const size = Math.min(innerWidth - 24, (innerHeight - 90) * SIZE / MAPH);
+  if (cvs.width !== Math.round(size * dpr)) { cvs.width = Math.round(size * dpr); cvs.height = Math.round(size * dpr * MAPH / SIZE); cvs.style.width = size + 'px'; cvs.style.height = size * MAPH / SIZE + 'px'; }
+  const k = cvs.width / SIZE; bctx.setTransform(1, 0, 0, 1, 0, 0); bctx.fillStyle = '#24401f'; bctx.fillRect(0, 0, cvs.width, cvs.height);
+  paintSea(bctx, k); bctx.imageSmoothingEnabled = false; bctx.drawImage(mapImg, 0, 0, cvs.width, cvs.width);
+  bctx.save(); bctx.fillStyle = 'rgba(255,255,255,.55)'; bctx.font = `400 ${20 * dpr}px Anton, Impact, sans-serif`; bctx.textAlign = 'center'; bctx.fillText('SEA OF GALILEE', SEA.cx * k, (SEA.cz + 10) * k); bctx.restore();
   const rp = ob && ob.tgt ? route({ x: P.x, z: P.z }, { x: ob.tgt.x, z: ob.tgt.z }) : null;
   if (rp) { bctx.strokeStyle = ob.ride ? '#5cff8f' : '#c77dff'; bctx.lineWidth = 5 * dpr; bctx.lineJoin = bctx.lineCap = 'round'; bctx.beginPath(); rp.forEach((p, i) => i ? bctx.lineTo(p.x * k, p.z * k) : bctx.moveTo(p.x * k, p.z * k)); bctx.stroke(); }
   bctx.font = `800 ${11 * dpr}px Nunito, sans-serif`; bctx.textAlign = 'center'; bctx.textBaseline = 'middle';
@@ -1050,7 +1244,7 @@ function drawRadar(ob) {
   rctx.fillStyle = '#24401f'; rctx.fillRect(0, 0, Wr, Wr);
   const th = -Math.PI / 2 - cam.yaw;
   rctx.translate(Rr, Rr); rctx.rotate(th); rctx.scale(pxm * T / 3, pxm * T / 3); rctx.translate(-P.x / T * 3, -P.z / T * 3);
-  rctx.drawImage(mapImg, 0, 0);
+  rctx.save(); paintSea(rctx, 3 / T); rctx.restore(); rctx.drawImage(mapImg, 0, 0);
   const rp = routeFor(ob);
   if (rp) { rctx.strokeStyle = ob.ride ? '#5cff8f' : '#c77dff'; rctx.lineWidth = 5 / (pxm * T / 3); rctx.lineJoin = rctx.lineCap = 'round'; rctx.beginPath(); rp.forEach((p, i) => i ? rctx.lineTo(p.x / T * 3, p.z / T * 3) : rctx.moveTo(p.x / T * 3, p.z / T * 3)); rctx.stroke(); }
   rctx.restore();
@@ -1135,7 +1329,7 @@ function pauseMenu() {
 /* ---------------- garage ---------------- */
 let garaging = false, garageA = 0;
 const PAINTS = ['#1f6feb', '#d62828', '#f77f00', '#fcbf49', '#2a9d8f', '#6a994e', '#8338ec', '#ff70a6', '#e5e5e5', '#222831', '#7f5539', '#adb5bd', '#0b3d2e', '#c9a227'];
-const CAR_TYPES = { sedan: 'Saloon', hatch: 'Hatchback', pickup: 'Pickup', van: 'Van', taxi: 'Taxi' };
+const CAR_TYPES = { sedan: 'Saloon', hatch: 'Hatchback', suv: 'SUV', sports: 'Sports', pickup: 'Pickup', van: 'Van', taxi: 'Taxi' };
 function respawnMyCar(col, type) {
   const c = myCar, inIt = P.car === c; scene.remove(c.m);
   const m = makeCar(col, type); m.rotation.order = 'YXZ'; scene.add(m); c.m = m; c.len = m.userData.len; c.col = col; c.type = type;
@@ -1197,16 +1391,19 @@ function renderCreator() {
   <div class="grp"><span>Skin tone</span><div class="sws">${SWX(SKIN_TONES, 'skin', L)}</div></div>
   <div class="grp"><span>Hair</span><div>${CHX(HAIR_STYLES, 'hairStyle', L, { wrap: 'gele wrap' })}</div></div>
   <div class="grp"><span>Hair colour</span><div class="sws">${SWX(HAIR_COLS, 'hair', L)}</div></div>
-  <div class="grp"><span>Outfit</span><div>${CHX(['tshirt', 'longsleeve', 'dress', 'robe'], 'outfit', L, { tshirt: 'T-shirt', longsleeve: 'Long sleeve' })}</div></div>
+  <div class="grp"><span>Outfit</span><div>${CHX(OUTFITS, 'outfit', L, { tshirt: 'T-shirt', longsleeve: 'Long sleeve', shirt: 'Shirt', hoodie: 'Hoodie', suit: 'Suit', jersey: 'Jersey', dress: 'Dress', robe: 'Robe' })}</div></div>
+  <div class="grp"><span>Pattern</span><div>${CHX(PATTERNS, 'pattern', { pattern: L.pattern || 'plain' }, { ankara: 'Ankara', kente: 'Kente', floral: 'Floral', dots: 'Polka dots', plaid: 'Plaid', stripes: 'Stripes', plain: 'Plain' })}</div></div>
+  <div class="grp"><span>Extras</span><div>${['glasses', 'watch', 'bag', 'cross', ...(L.body === 'f' ? ['earrings'] : [])].map(k => `<button class="chip${L[k] ? ' on' : ''}" data-tog="${k}">${{ glasses: '👓 Glasses', watch: '⌚ Watch', bag: '🎒 Backpack', cross: '✝️ Cross', earrings: '💫 Earrings' }[k]}</button>`).join('')}</div></div>
   <div class="grp"><span>${L.outfit === 'dress' ? 'Dress' : L.outfit === 'robe' ? 'Robe' : 'Top'} colour</span><div class="sws">${SWX(CLOTH_COLS, L.outfit === 'dress' ? 'dressCol' : L.outfit === 'robe' ? 'robeCol' : 'top', L)}</div></div>
   <div class="grp"><span>Trousers</span><div class="sws">${SWX(['#1d3557', '#2b2d42', '#111111', '#5c4b3a', '#6b705c', '#7f5539', '#adb5bd', '#f5f5f5', '#3a86ff'], 'bottom', L)}</div></div>
   <div class="grp"><span>Shoes</span><div class="sws">${SWX(['#1a1a1a', '#f2f2f2', '#6b3a1e', '#c1121f', '#3a86ff', '#ffd60a'], 'shoes', L)}</div></div>
   ${L.body === 'm' ? `<div class="grp"><span>Beard</span><div>${CHX([false, true].map(String), 'beard', { beard: String(!!L.beard) }, { false: 'No', true: 'Yes' })}</div></div>` : ''}
   <div class="btns"><button class="btn ghost" id="crRand">🎲 Random</button><button class="btn" id="crDone">${creatorFirst ? 'Start playing' : 'Done'}</button></div>`;
   const C = $('creator');
+  C.querySelectorAll('[data-tog]').forEach(b => b.onclick = () => { const L2 = playerLook(); L2[b.dataset.tog] = !L2[b.dataset.tog]; S.look = L2; rebuildPlayer(); renderCreator(); audio.tone(880, 0.05, 'sine', 0.05); });
   C.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { const L2 = playerLook(); let v = b.dataset.v; if (b.dataset.k === 'beard') v = v === 'true'; L2[b.dataset.k] = v; if (b.dataset.k === 'top') { L2.dressCol = v; L2.robeCol = v; } S.look = L2; rebuildPlayer(); renderCreator(); audio.tone(880, 0.05, 'sine', 0.05); });
   $('pname').oninput = e => { S.name = e.target.value.trim().slice(0, 14); };
-  $('crRand').onclick = () => { const r = (a) => a[Math.floor(Math.random() * a.length)]; const body = r(['m', 'f']); S.look = { body, skin: r(SKIN_TONES), hair: r(HAIR_COLS), hairStyle: r(HAIR_STYLES), outfit: r(body === 'f' ? ['tshirt', 'longsleeve', 'dress'] : ['tshirt', 'longsleeve']), top: r(CLOTH_COLS), bottom: r(['#1d3557', '#2b2d42', '#111111', '#5c4b3a', '#6b705c']), shoes: r(['#1a1a1a', '#f2f2f2', '#6b3a1e']), beard: body === 'm' && Math.random() < 0.4 }; S.look.dressCol = S.look.top; S.look.robeCol = S.look.top; rebuildPlayer(); renderCreator(); };
+  $('crRand').onclick = () => { const r = randomLook(); delete r.bag; S.look = r; rebuildPlayer(); renderCreator(); audio.tone(660, 0.06, 'sine', 0.05); };
   $('crDone').onclick = closeCreator;
 }
 function closeCreator() { creating = false; paused = false; document.body.classList.remove('creating'); $('creator').classList.add('hide'); if (!S.look) S.look = playerLook(); saveGame(); cam.lastDrag = -99; cam.yaw = P.a + Math.PI; if (creatorFirst) say('', `Welcome to Kingdom Streets${S.name ? ', ' + S.name : ''}! Your blue car is parked just ahead.`, 4500); }
@@ -1450,6 +1647,8 @@ const ACH = [
   { id: 'streak3', e: '📅', n: 'Faithful in Little', d: 'Reach a 3-day daily streak', c: () => S.daily && (S.daily.streak || 0) >= 3 },
   { id: 'pilgrim', e: '🗺️', n: 'Pilgrim', d: 'Visit all 9 districts', c: () => (S.visited || []).length >= 9 },
   { id: 'worship', e: '⛪', n: 'Gather Together', d: 'Visit church with people you’ve helped', c: () => !!S.worship },
+  { id: 'sailor', e: '⛵', n: 'Fishers of Men', d: 'Finish all three Sea of Galilee missions', c: () => ['net', 'storm', 'water'].every(id => done.has(id)) },
+  { id: 'faithwalk', e: '🌊', n: 'Walk by Faith', d: 'Unlock walking on water', c: () => !!S.waterWalk },
   { id: 'photo', e: '📸', n: 'Picture This', d: 'Save a photo in photo mode', c: () => (S.photos || 0) >= 1 },
   { id: 'friend', e: '🤝', n: 'Fellowship', d: 'Play online with someone else', c: () => online.state === 'online' && online.players.size > 0 },
 ];
@@ -1495,6 +1694,8 @@ function frame(now) {
   weather.update(playing && !paused ? dt : 0, camera.position, { snow: XMAS && settings.snow, inCar: !!P.car, audio: playing ? audio : null });
   weather.apply(scene, night, center, Wd.sun.position.clone().sub(Wd.sun.target.position).normalize());
   WALL.update(dt);
+  SEAW.update(dt, t, night, weather.rain); for (const o of ORBS) if (o.s.visible) o.s.position.y = 1.2 + Math.sin(t * 3 + o.x) * 0.2;
+  { const fe = $('faith'); const show = playing && !P.car && (P.onWater || P.faith < 99) && (S.waterWalk || waterMission); fe.classList.toggle('hide', !show); if (show) { fe.firstElementChild.style.width = P.faith + '%'; fe.classList.toggle('low', P.faith < 30); } }
   if (weather.justRainbow) { weather.justRainbow = false; if (playing && night < 0.3) setTimeout(() => verseCard('I set my rainbow in the cloud, and it will be a sign of a covenant between me and the earth.', 'Genesis 9:13', 7000), 1500); }
   if (COIN.m.visible || (M && M.def.id === 'coin' && !COIN.got)) { const d = dist(P, COIN); COIN.m.visible = !!(M && M.def.id === 'coin' && !COIN.got && d < 9); COIN.m.userData.coin.rotation.z = Math.sin(t * 2) * 0.3; if (COIN.m.visible && Math.random() < dt * 1.5) vfx.sparkle(COIN.x, 0.4, COIN.z, '#ffffff', 2); }
   if (Math.abs(hour - envHour) > 0.2 && Math.abs(hour - envHour) < 23.8 || envHour < 0) { envHour = hour; const rt = pmrem.fromScene(Wd.envScene, 0, 0.1, 2000); if (envRT) envRT.dispose(); envRT = rt; scene.environment = rt.texture; }
@@ -1514,4 +1715,4 @@ $('loading').remove();
 title();
 requestAnimationFrame(frame);
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !location.hostname.endsWith('claude.ai') && !location.hostname.includes('claudeusercontent')) navigator.serviceWorker.register('sw.js').catch(() => { });
-window.__ks = { P, cars, peds, NPC, MISSIONS, startMission, S, get M() { return M; }, keys, sim(sec) { for (let i = 0; i < sec * 60; i++) update(1 / 60, i / 60); syncVisuals(1 / 60, 0); updateCamera(1); }, act() { actionQ = true; update(1 / 60, 0); }, enterCar, exitCar, objective, missionsMenu, openGarage, openPhoto, closePhoto, myCar, renderer, get photo() { return photo; }, weather, COIN, WALL, ANIMALS, achMenu, ACH, candidate, endCine, get cine() { return cine; }, curStep, coachCar, ambCar, npcs, done, DOORS, get paused() { return paused; } };
+window.__ks = { P, cars, peds, NPC, MISSIONS, startMission, S, get M() { return M; }, keys, sim(sec) { for (let i = 0; i < sec * 60; i++) update(1 / 60, i / 60); syncVisuals(1 / 60, 0); updateCamera(1); }, act() { actionQ = true; update(1 / 60, 0); }, enterCar, exitCar, objective, missionsMenu, harbourBoat, thomasBoat, SWIMMERS, SHOAL, PIER_END, SEAW, ORBS, get waterMission() { return waterMission; }, openGarage, openPhoto, closePhoto, myCar, renderer, get photo() { return photo; }, weather, COIN, WALL, ANIMALS, achMenu, ACH, candidate, endCine, get cine() { return cine; }, curStep, coachCar, ambCar, npcs, done, DOORS, get paused() { return paused; } };

@@ -73,6 +73,8 @@ const CAR_SPECS = {
   hatch: { L: 3.9, W: 1.8, body: [[-1.95, .35], [1.95, .35], [1.95, .74], [1.0, .98], [-1.95, .98]], cab: [-1.88, 0.85, -1.72, 0.3], top: 1.55 },
   van: { L: 4.9, W: 2.0, body: [[-2.45, .35], [2.45, .35], [2.45, .85], [1.7, 1.05], [-2.45, 1.05]], cab: [-2.4, 1.55, -2.4, 1.1], top: 2.15 },
   pickup: { L: 5.0, W: 2.0, body: [[-2.5, .38], [2.5, .38], [2.5, .8], [1.35, 1.05], [-2.5, 1.05]], cab: [-0.55, 1.25, -0.4, 0.85], top: 1.75 },
+  suv: { L: 4.8, W: 2.02, body: [[-2.4, .42], [2.4, .42], [2.4, .95], [1.55, 1.12], [-2.4, 1.12]], cab: [-2.3, 1.3, -2.2, 0.8], top: 1.9 },
+  sports: { L: 4.4, W: 1.96, body: [[-2.2, .3], [2.2, .3], [2.25, .58], [1.1, .8], [-1.7, .84], [-2.2, .78]], cab: [-1.25, 0.95, -0.85, 0.15], top: 1.2 },
   taxi: null, ambulance: null,
 };
 CAR_SPECS.taxi = CAR_SPECS.sedan; CAR_SPECS.ambulance = CAR_SPECS.van;
@@ -106,6 +108,18 @@ function carParts(type) {
     add(new THREE.BoxGeometry(L * 0.7, 0.04, 0.02), 'chrome', 0.05, by - 0.12, z * (W / 2 - 0.01));
   }
   if (type === 'pickup') add(new THREE.BoxGeometry(2.1, 0.05, W * 0.84), 'trim', -1.35, by + 0.01, 0);
+  // window pillars, door seams and wheel arches
+  const [b0, b1, t0, t1] = s.cab, cabMid = (b0 + b1) / 2, ch = s.top - by;
+  for (const z of [-1, 1]) {
+    const zz = z * (W * 0.43 + 0.006);
+    add(new THREE.BoxGeometry(0.09, ch * 0.92, 0.02), 'trim', (b1 + t1) / 2 * 0.15 + cabMid * 0.85, by + ch / 2 - 0.03, zz);
+    if (type !== 'sports' && type !== 'hatch') add(new THREE.BoxGeometry(0.08, ch * 0.92, 0.02), 'trim', (t0 + b0) / 2 + 0.05, by + ch / 2 - 0.03, zz);
+    for (const dx of type === 'sports' ? [0.2] : [cabMid + 0.5, cabMid - 0.55]) add(new THREE.BoxGeometry(0.015, Math.max(0.25, by - 0.5), 0.01), 'trim', dx, (by + 0.42) / 2 + 0.05, z * (W / 2 + 0.002));
+    const wx0 = L / 2 - (type === 'van' ? 0.9 : 0.82);
+    for (const wx of [wx0, -wx0 + 0.05]) add(new THREE.TorusGeometry(0.46, 0.06, 6, 16, Math.PI).translate(0, 0, 0), 'trim', wx, 0.38, z * (W / 2 - 0.03));
+  }
+  if (type === 'suv') for (const z of [-1, 1]) add(new THREE.BoxGeometry(L * 0.55, 0.05, 0.05), 'chrome', -0.2, s.top + 0.04, z * W * 0.36);
+  if (type === 'sports') add(new THREE.BoxGeometry(0.3, 0.05, W * 0.9), 'trim', -L / 2 + 0.2, by + 0.2, 0);
   if (type === 'taxi') { add(roundedBox(0.45, 0.22, 0.9, 0.06), 'sign', (s.cab[2] + s.cab[3]) / 2, s.top + 0.12, 0); add(new THREE.BoxGeometry(L * 0.92, 0.12, 0.02), 'trim', 0, 0.72, W / 2 + 0.005); add(new THREE.BoxGeometry(L * 0.92, 0.12, 0.02), 'trim', 0, 0.72, -W / 2 - 0.005); }
   if (type === 'ambulance') { for (const z of [-1, 1]) add(new THREE.BoxGeometry(L * 0.95, 0.22, 0.02), 'red', 0, 0.8, z * (W / 2 + 0.005)); add(roundedBox(0.35, 0.16, 1.2, 0.05), 'bar', 1.2, s.top + 0.08, 0); }
   const hy = s.body[2][1] - 0.12;
@@ -121,6 +135,7 @@ const rimGeo = (() => { const parts = [new THREE.CylinderGeometry(0.24, 0.24, 0.
 const redMat = new THREE.MeshStandardMaterial({ color: '#d62828', roughness: 0.5 });
 /** Shaped, clear-coated car facing +x. */
 export function makeCar(color, type = 'sedan') {
+  if (type === 'boat') return makeBoat(color);
   const s = CAR_SPECS[type] || CAR_SPECS.sedan, parts = carParts(type);
   const g = new THREE.Group();
   const paint = QUALITY.physical ? new THREE.MeshPhysicalMaterial({ color, metalness: 0.55, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.08 }) : new THREE.MeshStandardMaterial({ color, metalness: 0.5, roughness: 0.35 });
@@ -244,4 +259,79 @@ export function glowTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
   const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
   x.fillStyle = gr; x.fillRect(0, 0, 64, 64); glowTex = new THREE.CanvasTexture(c); return glowTex;
+}
+
+/* ---------- boats ---------- */
+function plankTex() {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  for (let i = 0; i < 8; i++) { const k = 0.85 + Math.random() * 0.25; g.fillStyle = `rgb(${150 * k | 0},${104 * k | 0},${62 * k | 0})`; g.fillRect(0, i * 16, 128, 16); g.fillStyle = 'rgba(40,22,8,.5)'; g.fillRect(0, i * 16, 128, 1.5); for (let s = 0; s < 14; s++) { g.fillStyle = `rgba(60,35,15,${0.05 + Math.random() * 0.1})`; g.fillRect(Math.random() * 128, i * 16 + Math.random() * 14, 20 + Math.random() * 40, 1); } }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+let _plank = null;
+function hullGeo(L, W, D, top) {
+  const NI = 24, NJ = 14, pos = [], idx = [], col = [];
+  const hw = u => u > 0.45 ? W / 2 * Math.sqrt(Math.max(0, 1 - Math.pow((u - 0.45) / 0.55, 2))) : W / 2 * (1 - 0.22 * Math.pow((0.45 - u) / 0.45, 2));
+  for (let i = 0; i <= NI; i++) {
+    const u = i / NI, x = -L / 2 + u * L, w = Math.max(0.02, hw(u)), d = D * (u > 0.8 ? 1 - (u - 0.8) * 1.6 : 1), sheer = top + Math.pow(u - 0.45, 2) * 0.9;
+    for (let j = 0; j <= NJ; j++) { const th = (j / NJ - 0.5) * Math.PI; const y = sheer - (sheer - (top - d)) * Math.cos(th) ** 0.7, z = w * Math.sin(th); pos.push(x, y, z); col.push(Math.abs(th) > Math.PI * 0.43 ? 1 : 0); }
+  }
+  for (let i = 0; i < NI; i++) for (let j = 0; j < NJ; j++) { const a = i * (NJ + 1) + j, b = a + NJ + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); g.userData.band = col;
+  return { g, hw, NI };
+}
+/** A wooden Galilee fishing boat facing +x (len ~7 m). */
+export function makeBoat(color = '#2a6f97') {
+  const g = new THREE.Group(); const L = 7, W = 2.4, D = 0.95, top = 0.75;
+  _plank = _plank || plankTex();
+  const paint = new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.55, side: THREE.DoubleSide });
+  const wood = new THREE.MeshStandardMaterial({ map: _plank, roughness: 0.8 });
+  const { g: hg, hw } = hullGeo(L, W, D, top);
+  { const pc = new THREE.Color(color), cream = new THREE.Color('#f1ebdc'), cols = []; for (const b of hg.userData.band) { const c = b ? cream : pc; cols.push(c.r, c.g, c.b); } hg.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); }
+  const hull = new THREE.Mesh(hg, paint); hull.castShadow = true; g.add(hull);
+  // deck boards and thwarts (seats)
+  const deckShape = new THREE.Shape(); const N = 20;
+  for (let i = 0; i <= N; i++) { const u = 0.04 + i / N * 0.9; deckShape[i ? 'lineTo' : 'moveTo'](-L / 2 + u * L, hw(u) * 0.82); }
+  for (let i = N; i >= 0; i--) { const u = 0.04 + i / N * 0.9; deckShape.lineTo(-L / 2 + u * L, -hw(u) * 0.82); }
+  const deck = new THREE.Mesh(new THREE.ShapeGeometry(deckShape).rotateX(-Math.PI / 2), wood); deck.position.y = top - 0.3; deck.receiveShadow = true; g.add(deck);
+  const seats = [];
+  for (const u of [0.22, 0.5, 0.72]) { const x = -L / 2 + u * L, w = hw(u) * 1.85; const th = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.06, w), wood); th.position.set(x, top - 0.08, 0); th.castShadow = true; g.add(th); seats.push(x); }
+  // gunwale rail
+  const rail = new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 6, 40), wood); rail.scale.set(L / 2 * 0.98, W / 2 * 0.98, 1); rail.rotation.x = Math.PI / 2; rail.position.set(0.15, top + 0.08, 0); g.add(rail);
+  // mast, boom and a furled lateen sail
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 5.2, 8), wood); mast.position.set(0.9, top + 2.4, 0); mast.castShadow = true; g.add(mast);
+  const sailShape = new THREE.Shape(); sailShape.moveTo(0, 0); sailShape.lineTo(3.4, 0.2); sailShape.lineTo(0.2, 4.2); sailShape.lineTo(0, 0);
+  const sail = new THREE.Mesh(new THREE.ShapeGeometry(sailShape), new THREE.MeshStandardMaterial({ color: '#f3ead2', roughness: 0.9, side: THREE.DoubleSide }));
+  sail.position.set(-1.6, top + 0.9, 0.02); sail.castShadow = true; g.add(sail);
+  // lantern (headlight) at the bow and a stern light
+  const head = new THREE.MeshStandardMaterial({ color: '#fff3c4', emissive: '#ffcf6b', emissiveIntensity: 0.3 });
+  const tail = new THREE.MeshStandardMaterial({ color: '#7a1010', emissive: '#ff3a1a', emissiveIntensity: 0.3 });
+  const lant = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.24, 8), head); lant.position.set(L / 2 - 0.2, top + 0.45, 0); g.add(lant);
+  const st = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), tail); st.position.set(-L / 2 + 0.25, top + 0.3, 0); g.add(st);
+  // outboard motor
+  const mot = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.55, 0.32), new THREE.MeshStandardMaterial({ color: '#222', roughness: 0.4, metalness: 0.4 })); mot.position.set(-L / 2 - 0.1, top + 0.05, 0); g.add(mot);
+  g.userData = { wheels: [], head, tail, len: L, paint, bar: null, boat: true, seats, top, sail };
+  return g;
+}
+/** A small dog facing +x (userData.body bobs, tail wags). */
+export function makeDog(col = '#8b5a2b') {
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const fur = mat(col, { roughness: 0.95 }), dark = mat('#1b1b1b');
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.42, 4, 10).rotateZ(Math.PI / 2), fur); body.add(torso);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), fur); head.position.set(0.36, 0.14, 0); body.add(head);
+  const snout = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.08, 3, 8).rotateZ(Math.PI / 2), fur); snout.position.set(0.5, 0.1, 0); body.add(snout);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), dark); nose.position.set(0.58, 0.11, 0); body.add(nose);
+  for (const z of [-1, 1]) { const ear = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.12, 6), fur); ear.position.set(0.33, 0.27, z * 0.08); ear.rotation.x = z * 0.4; body.add(ear); const eye = new THREE.Mesh(new THREE.SphereGeometry(0.02, 6, 5), dark); eye.position.set(0.47, 0.18, z * 0.06); body.add(eye); }
+  const tail = new THREE.Mesh(new THREE.CapsuleGeometry(0.025, 0.2, 3, 6), fur); tail.position.set(-0.36, 0.12, 0); tail.rotation.z = 0.7; body.add(tail);
+  const legs = []; for (const [x, z] of [[0.2, -0.09], [0.2, 0.09], [-0.2, -0.09], [-0.2, 0.09]]) { const l = new THREE.Mesh(new THREE.CapsuleGeometry(0.04, 0.22, 3, 6), fur); l.position.set(x, -0.2, z); body.add(l); legs.push(l); }
+  body.position.y = 0.36; g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  g.userData = { body, phase: 0, tail, legs, dog: true };
+  return g;
+}
+/** Folding umbrella that sits above a person's head. */
+export function makeUmbrella(col) {
+  const g = new THREE.Group();
+  const canopy = new THREE.Mesh(new THREE.ConeGeometry(0.62, 0.28, 10, 1, true), new THREE.MeshStandardMaterial({ color: col, roughness: 0.6, side: THREE.DoubleSide }));
+  canopy.position.y = 2.18; g.add(canopy);
+  const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.9, 5), mat('#222')); stick.position.set(0, 1.75, 0); g.add(stick);
+  g.position.set(0.12, 0, 0.18); g.visible = false; return g;
 }

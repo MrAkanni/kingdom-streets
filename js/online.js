@@ -19,8 +19,8 @@ export const randomName = () => [ri(ADJ.length), ri(NAMES.length), ri(100)];
 export const nameStr = n => `${ADJ[n[0]] || 'Kind'} ${NAMES[n[1]] || 'Friend'} ${n[2] | 0}`;
 if (typeof window !== 'undefined') window.__nameStr = nameStr;
 const HEX = /^#[0-9a-fA-F]{6}$/;
-const STYLES = ['short', 'fade', 'afro', 'long', 'bun', 'braids', 'wrap', 'cap', 'bald'], OUTF = ['tshirt', 'longsleeve', 'dress', 'robe'];
-const CAR_TYPES = ['sedan', 'hatch', 'van', 'pickup', 'taxi', 'ambulance'];
+const STYLES = ['short', 'fade', 'afro', 'curly', 'long', 'ponytail', 'bun', 'braids', 'locs', 'cornrows', 'wrap', 'cap', 'bald'], OUTF = ['tshirt', 'longsleeve', 'shirt', 'hoodie', 'suit', 'jersey', 'dress', 'robe'], PATS = ['plain', 'stripes', 'plaid', 'ankara', 'kente', 'floral', 'dots'];
+const CAR_TYPES = ['sedan', 'hatch', 'van', 'pickup', 'taxi', 'ambulance', 'boat', 'suv', 'sports'];
 const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
 const num = (v, lo, hi) => (typeof v === 'number' && isFinite(v)) ? Math.max(lo, Math.min(hi, v)) : null;
 
@@ -31,7 +31,8 @@ export function cleanLook(l) {
   for (const k of ['skin', 'hair', 'top', 'bottom', 'shoes', 'dressCol', 'robeCol']) if (HEX.test(l[k])) o[k] = l[k];
   if (STYLES.includes(l.hairStyle)) o.hairStyle = l.hairStyle;
   if (OUTF.includes(l.outfit)) o.outfit = l.outfit;
-  o.beard = l.beard === true;
+  if (PATS.includes(l.pattern)) o.pattern = l.pattern;
+  for (const k of ['beard', 'glasses', 'earrings', 'bag', 'watch', 'cross']) o[k] = l[k] === true;
   return o;
 }
 const cleanName = n => Array.isArray(n) && n.length === 3 && n.every(v => Number.isInteger(v) && v >= 0 && v < 100) ? n : null;

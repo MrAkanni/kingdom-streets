@@ -19,10 +19,15 @@ Works on phones, tablets, PCs and Macs. Add it to your home screen to install it
 - **Day and night:** glowing windows, street lamps, stars and bloom lighting
 - **A GTA-style radar** with GPS route, plus a full city map
 - **Cinematic dialogue cutscenes** for every mission
-- **15 story missions:** The Good Samaritan · Loaves & Fishes · The Lost Sheep · Sunday Ride · The Prodigal Son · I Was Sick · Run the Race · Up a Sycamore Tree (Zacchaeus) · Ruth’s Harvest · Capernaum Ambulance · Jonah, Come Back! · Martha’s Big Dinner · Two by Two (Noah's ark) · The Lost Coin · Rebuild the Wall (Nehemiah)
+- **20 story missions:** The Good Samaritan · Loaves & Fishes · The Lost Sheep · Sunday Ride · The Prodigal Son · I Was Sick · Run the Race · Up a Sycamore Tree (Zacchaeus) · Ruth’s Harvest · Capernaum Ambulance · Jonah, Come Back! · Martha’s Big Dinner · Two by Two (Noah's ark) · The Lost Coin · Rebuild the Wall (Nehemiah) · The Right Side (153 fish) · Peace, Be Still (storm rescue) · Walk on Water · Joseph's Storehouse · Bartimaeus Sees
 - **⭐ Missions menu:** set GPS to any mission, replay finished ones for a better time, and see your best times
 - **📍 Waypoints:** tap anywhere on the full map to set a route
-- **🏆 19 achievements** with unlock pop-ups
+- **⛵ The Sea of Galilee:** a lake south of the city with a beach, harbour pier, lighthouse, sailing boats and your own fishing boat to sail
+- **🌊 Walk on water:** finish the mission to unlock it, then keep moving and keep your faith meter up
+- **👥 A busier city:** people sit on benches, queue at bus stops, chat in pairs, jog, walk their dogs, shop at the market, relax on the beach and open umbrellas in the rain
+- **👗 Richer characters:** sculpted bodies, detailed painted faces, fabric patterns (ankara, kente, plaid, stripes, floral, dots), hoodies, suits, shirts, jerseys, glasses, watches, earrings, backpacks and 13 hairstyles including locs, cornrows and ponytails
+- **🏙️ Better buildings and cars:** set-back towers, glass-tower fins, cornices, balconies, rooftop water tanks; SUVs and sports cars with window pillars and wheel arches
+- **🏆 21 achievements** with unlock pop-ups
 - **🌧️ Weather:** passing rain showers, storms with thunder and lightning, wet shiny roads, slippery driving and a rainbow when the rain stops
 - **🎨 Garage:** repaint your car and change its body style
 - **📷 Photo mode:** free camera, filters and a save button
