@@ -34,7 +34,10 @@ Works on phones, tablets, PCs and Macs. Add it to your home screen to install it
 - **🎁 Daily gift:** log in on consecutive days for a growing Grace bonus
 - **⚙️ Settings:** master and music volume, look sensitivity, field of view, invert look, camera shake on/off, left-handed touch controls, bigger buttons, larger text and an FPS counter
 - **🏙️ Shaped buildings:** rounded corners, round glass towers with crowns and spires, and tiled pitched roofs on brick houses
-- **🏆 24 achievements** with unlock pop-ups
+- **🌱 Community garden:** plant tomatoes, carrots, cabbages and pumpkins in Olive Grove Park, water them, and harvest for the food bank. Plants keep growing while you're away
+- **💾 Save & transfer:** copy a save code to move your progress to another device
+- **🏠 Unstuck button** in the menu, and automatic Low graphics on weaker phones
+- **🏆 25 achievements** with unlock pop-ups
 - **🌧️ Weather:** passing rain showers, storms with thunder and lightning, wet shiny roads, slippery driving and a rainbow when the rain stops
 - **🎨 Garage:** repaint your car and change its body style
 - **📷 Photo mode:** free camera, filters and a save button

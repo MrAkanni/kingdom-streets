@@ -27,7 +27,8 @@ document.body.classList.toggle('touch', isTouch);
 
 /* ---------------- settings & save ---------------- */
 const store = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } } };
-const settings = Object.assign({ quality: isTouch ? 'medium' : 'high', sound: true, radio: true, time: 'cycle', music: 0.5, footMusic: true, station: 'fm', snow: true }, store.get('ks-settings', {}));
+const weakDevice = (navigator.deviceMemory && navigator.deviceMemory <= 3) || (isTouch && (navigator.hardwareConcurrency || 8) <= 4);
+const settings = Object.assign({ quality: weakDevice ? 'low' : isTouch ? 'medium' : 'high', sound: true, radio: true, time: 'cycle', music: 0.5, footMusic: true, station: 'fm', snow: true }, store.get('ks-settings', {}));
 const PRESETS = {
   low: { shadows: false, shadowSize: 1024, pr: 1, peds: 34, cars: 14, view: 80, aa: false, bloom: false, grass: 0 },
   medium: { shadows: true, shadowSize: 1024, pr: Math.min(1.5, devicePixelRatio || 1), peds: 62, cars: 22, view: 110, aa: true, bloom: false, grass: 4000 },
@@ -747,6 +748,7 @@ function candidate() {
   if (s && s.npc) { const n = NPC[s.npc]; if (!n.follow && !n.hidden && dist(n, P) < 2.8) return { label: s.label, fn: () => { s.do(M.data); advance(); } }; }
   if (s && s.many && !s.boat && (s.need || []).every(id => withPlayer(NPC[id]))) for (const n of s.many()) if (dist(n, P) < 2.8) return { label: s.label, fn: () => { s.do(n, M.data); if (s.done(M.data)) advance(); } };
   const ec = evCandidate(); if (ec) return ec;
+  const gc = gardenCandidate(); if (gc) return gc;
   if (!M && dist(P, NPC.noah) < 3 && !NPC.noah.hidden) return { label: S.pet ? 'Puppy options 🐶' : 'Adopt a puppy 🐶', fn: adoptMenu };
   if (canFishHere()) return fishing.on ? { label: fishing.bite > 0 ? 'Reel in! 🎣' : 'Reel in', fn: reelIn } : { label: 'Fish 🎣', fn: startFishing };
   if (XMAS && XM && !S.knelt && dist(P, XM.stable) < 4) return { label: 'Kneel & worship', fn: () => { S.knelt = true; verseCard('For there is born to you today, in David’s city, a Savior, who is Christ the Lord.', 'Luke 2:11', 8000); addGrace(25, P); vfx.sparkle(XM.stable.x, 1.5, XM.stable.z, '#fff1c4', 30); audio.passed(); } };
@@ -1350,7 +1352,7 @@ function pauseMenu() {
     <div class="row"><span>Christmas</span><div><button class="chip${XMAS ? ' on' : ''}" id="xmT">${XMAS ? 'on' : 'off'}</button>${XMAS ? `<button class="chip${settings.snow ? ' on' : ''}" id="snT">snow ${settings.snow ? 'on' : 'off'}</button>` : ''}</div></div>
     <div class="row"><span>Car radio</span><div>${STATIONS.map(st => `<button class="chip${audio.station === st.id ? ' on' : ''}" data-st="${st.id}">${st.id === 'off' ? 'Off' : st.name}</button>`).join('')}</div></div>
     <p class="small">${installEvt ? '<button class="chip on" id="inst">Install as app</button>' : ios ? 'To install: tap Share, then “Add to Home Screen”.' : 'Tip: use your browser’s “Install app” option to add Kingdom Streets to your home screen.'}</p>`,
-    [{ label: 'Resume' }, { label: '⚙️ Settings', ghost: true, keep: true, fn: settingsMenu }, { label: '⭐ Missions', ghost: true, keep: true, fn: missionsMenu }, { label: '🎣 Fish journal', ghost: true, keep: true, fn: fishMenu }, { label: '🏆 Achievements', ghost: true, keep: true, fn: achMenu }, { label: '📷 Photo mode', ghost: true, keep: true, fn: openPhoto }, { label: '🎨 Garage', ghost: true, keep: true, fn: openGarage }, { label: '🍇 Fruit of the Spirit', ghost: true, keep: true, fn: fruitMenu }, { label: '📅 Daily', ghost: true, keep: true, fn: dailyMenu }, { label: '📜 Scroll journal', ghost: true, keep: true, fn: journalMenu }, { label: '🌐 Play online', ghost: true, keep: true, fn: onlineMenu }, { label: '👤 Edit character', ghost: true, keep: true, fn: () => { closeModal(); openCreator(false); } }, { label: 'New game', ghost: true, keep: true, fn: confirmNew }], { cls: 'menu' });
+    [{ label: 'Resume' }, { label: '⚙️ Settings', ghost: true, keep: true, fn: settingsMenu }, { label: '⭐ Missions', ghost: true, keep: true, fn: missionsMenu }, { label: '🎣 Fish journal', ghost: true, keep: true, fn: fishMenu }, { label: '💾 Save & transfer', ghost: true, keep: true, fn: saveMenu }, { label: '🏠 Unstuck: go to church', ghost: true, fn: unstuck }, { label: '🏆 Achievements', ghost: true, keep: true, fn: achMenu }, { label: '📷 Photo mode', ghost: true, keep: true, fn: openPhoto }, { label: '🎨 Garage', ghost: true, keep: true, fn: openGarage }, { label: '🍇 Fruit of the Spirit', ghost: true, keep: true, fn: fruitMenu }, { label: '📅 Daily', ghost: true, keep: true, fn: dailyMenu }, { label: '📜 Scroll journal', ghost: true, keep: true, fn: journalMenu }, { label: '🌐 Play online', ghost: true, keep: true, fn: onlineMenu }, { label: '👤 Edit character', ghost: true, keep: true, fn: () => { closeModal(); openCreator(false); } }, { label: 'New game', ghost: true, keep: true, fn: confirmNew }], { cls: 'menu' });
   const card = $('card');
   card.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { if (settings.quality === b.dataset.q) return; settings.quality = b.dataset.q; store.set('ks-settings', settings); saveGame(); location.reload(); });
   card.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { settings.time = b.dataset.t; store.set('ks-settings', settings); if (settings.time === 'day') hour = 11; if (settings.time === 'night') hour = 22; pauseMenu(); });
@@ -1778,6 +1780,58 @@ function fishMenu() {
   const rows = FISH.map(f => { const r = S.fish[f.id]; return `<div class="ach${r ? ' got' : ''}"><i>${r ? f.e : '❔'}</i><div><b>${r ? f.n : '???'}</b><span>${r ? `Caught ${r.n} · best ${r.best} kg` : 'Not caught yet'}</span></div></div>`; }).join('');
   modal(`<h2>🎣 Fish journal</h2><p class="small">Fish from the end of the pier or from your boat (stopped). Wait for the float to dip, then press the action button fast. ${S.fishTotal || 0} caught so far.</p><div class="achs">${rows}</div>`, [{ label: 'Back to menu', ghost: true, keep: true, fn: pauseMenu }, { label: 'Close' }], { cls: 'menu' });
 }
+/* ---------------- community garden (Olive Grove Park) — plants keep growing while you're away ---------------- */
+const CROPS = { tomato: { n: 'Tomatoes', e: '🍅', t: 120, col: '#e63946', g: 6 }, carrot: { n: 'Carrots', e: '🥕', t: 180, col: '#f77f00', g: 8 }, cabbage: { n: 'Cabbages', e: '🥬', t: 240, col: '#7cb518', g: 10 }, pumpkin: { n: 'Pumpkins', e: '🎃', t: 360, col: '#fb8500', g: 15 } };
+const GARDEN = [];
+{ const ox = (2 + 12 * 1) * T, oy = (2 + 12 * 3) * T, soilM = new THREE.MeshStandardMaterial({ color: '#4a3020', roughness: 1 }), woodM = new THREE.MeshStandardMaterial({ color: '#8b5a2b', roughness: 0.9 });
+  const sign = makeLabel('🌱 Community Garden', 0.5); sign.position.set(ox + 5 * T, 2.6, oy + 4.2 * T); scene.add(sign);
+  const cand = []; for (let j = 1; j <= 8; j++) for (let i = 1; i <= 8; i++) cand.push([ox + (i + 0.5) * T, oy + (j + 0.5) * T]);
+  for (const [x, z] of cand) { if (GARDEN.length >= 6) break; if (tileAt(x, z) !== GR || blocked(x, z, 1.4) || GARDEN.some(q => Math.hypot(q.x - x, q.z - z) < 3.5)) continue;
+    const g = new THREE.Group(); g.position.set(x, 0.18, z); scene.add(g);
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.25, 1.3), soilM); bed.position.y = 0.12; bed.receiveShadow = true; g.add(bed);
+    for (const [w, d, px, pz] of [[2.6, 0.12, 0, 0.7], [2.6, 0.12, 0, -0.7], [0.12, 1.4, 1.27, 0], [0.12, 1.4, -1.27, 0]]) { const e = new THREE.Mesh(new THREE.BoxGeometry(w, 0.32, d), woodM); e.position.set(px, 0.16, pz); g.add(e); }
+    const plants = new THREE.Group(); plants.position.y = 0.25; g.add(plants);
+    GARDEN.push({ x, z, g, plants, crop: null }); }
+}
+function buildPlants(p) {
+  p.plants.clear(); const st = (S.garden || [])[GARDEN.indexOf(p)]; if (!st) return;
+  const C = CROPS[st.crop], f = gardenGrowth(st), leaf = new THREE.MeshStandardMaterial({ color: '#4f772d', roughness: 0.8, flatShading: true }), fruit = new THREE.MeshStandardMaterial({ color: C.col, roughness: 0.5 });
+  for (let i = 0; i < 6; i++) { const x = -0.8 + (i % 3) * 0.8, z = i < 3 ? -0.3 : 0.3, s = 0.15 + f * 0.85;
+    const l = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.6, 6), leaf); l.scale.setScalar(s); l.position.set(x, 0.3 * s, z); p.plants.add(l);
+    if (f >= 1) { const r = st.crop === 'pumpkin' ? 0.24 : st.crop === 'cabbage' ? 0.2 : 0.09; const fr = new THREE.Mesh(st.crop === 'carrot' ? new THREE.ConeGeometry(0.07, 0.3, 6) : new THREE.SphereGeometry(r, 10, 8), st.crop === 'cabbage' ? leaf : fruit); fr.position.set(x + 0.12, st.crop === 'carrot' ? 0.05 : r, z + 0.1); if (st.crop === 'carrot') fr.rotation.z = Math.PI; p.plants.add(fr); } }
+}
+const gardenGrowth = st => Math.min(1, (Date.now() - st.planted) / 1000 / CROPS[st.crop].t * (st.watered ? 1.35 : 1));
+let gardenT = 0;
+function updateGarden(dt) {
+  gardenT -= Math.max(0, dt); if (gardenT > 0) return; gardenT = 1;
+  S.garden = S.garden || []; GARDEN.forEach((p, i) => { const st = S.garden[i], f = st ? gardenGrowth(st) : -1, key = st ? st.crop + Math.floor(f * 5) : ''; if (p.key !== key) { p.key = key; buildPlants(p); } });
+}
+function gardenCandidate() {
+  if (P.car) return null; S.garden = S.garden || [];
+  for (let i = 0; i < GARDEN.length; i++) { const p = GARDEN[i]; if (dist(P, p) > 2.4) continue; const st = S.garden[i];
+    if (!st) return { label: 'Plant seeds 🌱', fn: () => plantMenu(i) };
+    const f = gardenGrowth(st);
+    if (f >= 1) return { label: `Harvest ${CROPS[st.crop].e}`, fn: () => { const C = CROPS[st.crop]; S.garden[i] = null; S.harvests = (S.harvests || 0) + 1; addGrace(C.g, P); S.deeds++; dailyEvent('deed'); vfx.sparkle(p.x, 1, p.z, C.col, 20); audio.pickup(); toast(`${C.e} ${C.n} harvested and sent to the food bank! Hungry families will eat well tonight.`, 3500); saveGame(); p.key = null; } };
+    if (!st.watered) return { label: `Water 💧 (${Math.round(f * 100)}%)`, fn: () => { st.watered = true; st.planted -= 0; vfx.sparkle(p.x, 0.8, p.z, '#5ec8ff', 14); audio.noise(0.6, 3000, 0.06, 'highpass'); toast('💧 Watered! It will grow faster now.', 2000); saveGame(); } };
+    return { label: `Growing… ${Math.round(f * 100)}%`, fn: () => toast(`${CROPS[st.crop].e} ${CROPS[st.crop].n} are growing. They keep growing even when you're away!`, 2500) }; }
+  return null;
+}
+function plantMenu(i) {
+  modal(`<h2>🌱 What will you plant?</h2><p>Grow food for the food bank. Plants keep growing even after you close the game. Water them to speed them up.</p>${Object.entries(CROPS).map(([k, c]) => `<button class="chip" data-crop="${k}" style="margin:4px">${c.e} ${c.n} · ${Math.round(c.t / 60)} min · +${c.g} Grace</button>`).join('')}<blockquote>“I planted. Apollos watered. But God gave the increase.”<cite>1 Corinthians 3:6 (WEB)</cite></blockquote>`, [{ label: 'Cancel', ghost: true }]);
+  $('card').querySelectorAll('[data-crop]').forEach(b => b.onclick = () => { S.garden = S.garden || []; S.garden[i] = { crop: b.dataset.crop, planted: Date.now(), watered: false }; saveGame(); closeModal(); audio.pickup(); GARDEN[i].key = null; gardenT = 0; toast('🌱 Planted!', 1500); });
+}
+/* ---------------- save transfer & unstuck ---------------- */
+function saveMenu() {
+  saveGame(); const code = btoa(unescape(encodeURIComponent(JSON.stringify({ v: 1, s: S }))));
+  modal(`<h2>💾 Save &amp; transfer</h2><p>Progress saves automatically on this device. To move it to another device, copy this code there and paste it into “Load a code”.</p>
+    <textarea id="svCode" readonly rows="3" style="width:100%;font-size:11px;border-radius:10px;padding:8px">${code}</textarea>
+    <div style="margin:8px 0"><button class="chip on" id="svCopy">Copy code</button></div>
+    <p class="small">Load a code (this replaces the progress on this device):</p><textarea id="svIn" rows="3" style="width:100%;font-size:11px;border-radius:10px;padding:8px" placeholder="Paste a save code here"></textarea>
+    <div style="margin:8px 0"><button class="chip" id="svLoad">Load code</button></div>`, [{ label: 'Back to menu', ghost: true, keep: true, fn: pauseMenu }, { label: 'Close' }], { cls: 'menu' });
+  $('svCopy').onclick = async () => { try { await navigator.clipboard.writeText(code); toast('Copied! 📋'); } catch (e) { $('svCode').select(); toast('Select the code and copy it.'); } };
+  $('svLoad').onclick = () => { try { const o = JSON.parse(decodeURIComponent(escape(atob($('svIn').value.trim())))); if (!o || o.v !== 1 || typeof o.s !== 'object' || typeof o.s.grace !== 'number') throw 0; store.set('ks-save', o.s); toast('Loaded! Restarting…'); setTimeout(() => location.reload(), 900); } catch (e) { toast('That code doesn’t look right. Check you copied all of it.', 3000); } };
+}
+function unstuck() { if (P.car) exitCar(); P.x = 31.8 * T; P.z = 34.2 * T; P.y = 0; P.vy = 0; P.faith = 100; cam.lastDrag = -99; closeModal(); toast('🏠 Back at Kingdom Church.', 2000); }
 /* ---------------- daily gift (log-in streak) ---------------- */
 function dailyGift() {
   const today = new Date().toISOString().slice(0, 10), y = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
@@ -1823,6 +1877,7 @@ const ACH = [
   { id: 'fish10', e: '🎣', n: 'Gone Fishing', d: 'Catch 10 fish', c: () => (S.fishTotal || 0) >= 10 },
   { id: 'golden', e: '🌟', n: 'Golden Catch', d: 'Catch the legendary golden musht', c: () => !!(S.fish && S.fish.golden) },
   { id: 'pet', e: '🐶', n: 'Best Friend', d: 'Adopt a puppy', c: () => !!S.pet },
+  { id: 'garden', e: '🥕', n: 'Green Thumb', d: 'Harvest 5 crops for the food bank', c: () => (S.harvests || 0) >= 5 },
   { id: 'photo', e: '📸', n: 'Picture This', d: 'Save a photo in photo mode', c: () => (S.photos || 0) >= 1 },
   { id: 'friend', e: '🤝', n: 'Fellowship', d: 'Play online with someone else', c: () => online.state === 'online' && online.players.size > 0 },
 ];
@@ -1867,7 +1922,7 @@ function frame(now) {
   night = updateSky(Wd, scene, hour, center);
   weather.update(playing && !paused ? dt : 0, camera.position, { snow: XMAS && settings.snow, inCar: !!P.car, audio: playing ? audio : null });
   weather.apply(scene, night, center, Wd.sun.position.clone().sub(Wd.sun.target.position).normalize());
-  WALL.update(dt); updatePet(dt, t); updateFishing(dt, t);
+  WALL.update(dt); updatePet(dt, t); updateGarden(dt); updateFishing(dt, t);
   if (settings.fps) { fpsMeter.n++; fpsMeter.t += dt; if (fpsMeter.t > 0.5) { $("fps").textContent = Math.round(fpsMeter.n / fpsMeter.t) + " FPS"; fpsMeter.n = 0; fpsMeter.t = 0; } }
   $('autoBtn').classList.toggle('hide', !(playing && P.car && !P.car.boat && settings.autoDrive !== false));
   $('emoBtn').classList.toggle('hide', !(playing && !P.car));
@@ -1892,4 +1947,4 @@ $('loading').remove();
 title();
 requestAnimationFrame(frame);
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !location.hostname.endsWith('claude.ai') && !location.hostname.includes('claudeusercontent')) navigator.serviceWorker.register('sw.js').catch(() => { });
-window.__ks = { P, cars, peds, NPC, MISSIONS, startMission, S, get M() { return M; }, keys, sim(sec) { for (let i = 0; i < sec * 60; i++) update(1 / 60, i / 60); syncVisuals(1 / 60, 0); updateCamera(1); }, act() { actionQ = true; update(1 / 60, 0); }, enterCar, exitCar, objective, missionsMenu, settingsMenu, toggleAuto, adoptMenu, startFishing, reelIn, fishing, get pet() { return pet; }, get autopilot() { return autopilot; }, DISC, harbourBoat, thomasBoat, SWIMMERS, SHOAL, PIER_END, SEAW, ORBS, get waterMission() { return waterMission; }, openGarage, openPhoto, closePhoto, myCar, renderer, get photo() { return photo; }, weather, COIN, WALL, ANIMALS, achMenu, ACH, candidate, endCine, get cine() { return cine; }, curStep, coachCar, ambCar, npcs, done, DOORS, get paused() { return paused; } };
+window.__ks = { P, cars, peds, NPC, MISSIONS, startMission, S, get M() { return M; }, keys, sim(sec) { for (let i = 0; i < sec * 60; i++) update(1 / 60, i / 60); syncVisuals(1 / 60, 0); updateCamera(1); }, act() { actionQ = true; update(1 / 60, 0); }, enterCar, exitCar, objective, missionsMenu, GARDEN, saveMenu, unstuck, updateGarden, get gardenT() { return gardenT; }, settingsMenu, toggleAuto, adoptMenu, startFishing, reelIn, fishing, get pet() { return pet; }, get autopilot() { return autopilot; }, DISC, harbourBoat, thomasBoat, SWIMMERS, SHOAL, PIER_END, SEAW, ORBS, get waterMission() { return waterMission; }, openGarage, openPhoto, closePhoto, myCar, renderer, get photo() { return photo; }, weather, COIN, WALL, ANIMALS, achMenu, ACH, candidate, endCine, get cine() { return cine; }, curStep, coachCar, ambCar, npcs, done, DOORS, get paused() { return paused; } };
