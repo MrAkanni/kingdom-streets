@@ -11,7 +11,7 @@ export const PHRASES = [
   { cat: 'Faith', list: ['Amen! 🙏', 'Praise God! 🙌', 'God bless you!', 'Peace be with you 🕊️', 'I’ll pray for you', 'Jesus loves you ❤️', 'Hallelujah! 🎉', 'Merry Christmas! 🎄'] },
 ];
 export const FLAT = PHRASES.flatMap(c => c.list);
-export const EMOTES = [{ id: 'wave', e: '👋', n: 'Wave' }, { id: 'cheer', e: '🙌', n: 'Cheer' }, { id: 'pray', e: '🙏', n: 'Pray' }, { id: 'jump', e: '🦘', n: 'Jump' }];
+export const EMOTES = [{ id: 'wave', e: '👋', n: 'Wave' }, { id: 'cheer', e: '🙌', n: 'Cheer' }, { id: 'pray', e: '🙏', n: 'Pray' }, { id: 'dance', e: '💃', n: 'Dance' }, { id: 'clap', e: '👏', n: 'Clap' }, { id: 'sit', e: '🪑', n: 'Sit' }, { id: 'jump', e: '🦘', n: 'Jump' }];
 const ADJ = ['Joyful', 'Kind', 'Brave', 'Gentle', 'Faithful', 'Happy', 'Bright', 'Humble', 'Cheerful', 'Peaceful', 'Mighty', 'Swift', 'Hopeful', 'Loyal'];
 const NAMES = ['Ruth', 'David', 'Esther', 'Daniel', 'Miriam', 'Joshua', 'Deborah', 'Samuel', 'Lydia', 'Peter', 'Hannah', 'Gideon', 'Naomi', 'Caleb', 'Priscilla', 'Timothy', 'Rebekah', 'Elijah', 'Martha', 'Barnabas'];
 const ri = n => Math.floor(Math.random() * n);
@@ -124,7 +124,7 @@ export class Online {
       if (p.lastP === pid2 && now - (p.lastPT || 0) < 4000) return; p.lastP = pid2; p.lastPT = now;
       this.addLog(nameStr(p.name), FLAT[pid2]); if (this.bubbles) this.say(p, FLAT[pid2]);
     }
-    if (kind === 'e') { const e = EMOTES.find(x => x.id === m.e); if (e) { p.emote = e.id; p.emoteT = 3; if (e.id === 'jump') p.vy = 5; } }
+    if (kind === 'e') { const e = EMOTES.find(x => x.id === m.e); if (e) { p.emote = e.id; p.emoteT = e.id === 'dance' || e.id === 'sit' ? 8 : 3; if (e.id === 'jump') p.vy = 5; } }
   }
   say(p, text) { if (!p.model) return; if (p.bubble) p.model.remove(p.bubble); p.bubble = makeLabel(text, 0.5, { bg: 'rgba(255,255,255,.95)', fg: '#1b1b1b' }); p.bubble.position.y = p.car ? 3.4 : 2.9; p.model.add(p.bubble); p.bubbleT = 5; }
   removeModel(p) { if (p.model) { this.scene.remove(p.model); p.model = null; } }
@@ -152,7 +152,7 @@ export class Online {
       p.model.position.set(p.x, 0.18 * (p.car ? 0 : 1) + Math.max(p.y, p.jy), p.z); p.model.rotation.y = -p.a;
       if (p.person) {
         const u = p.person.userData; p.emoteT = (p.emoteT || 0) - dt;
-        u.wave = p.emoteT > 0 && p.emote === 'wave'; u.cheer = p.emoteT > 0 && p.emote === 'cheer'; u.pray = p.emoteT > 0 && p.emote === 'pray';
+        u.wave = p.emoteT > 0 && p.emote === 'wave'; u.cheer = p.emoteT > 0 && p.emote === 'cheer'; u.pray = p.emoteT > 0 && p.emote === 'pray'; u.dance = p.emoteT > 0 && p.emote === 'dance'; u.clap = p.emoteT > 0 && p.emote === 'clap'; u.sit = p.emoteT > 0 && p.emote === 'sit';
         animatePerson(p.person, Math.abs(p.sp), dt);
       } else if (p.carM) { p.spin += p.sp * dt / 0.38; for (const w of p.carM.userData.wheels) w.userData.wheel.rotation.y = -p.spin; }
       if (p.bubble) { p.bubbleT -= dt; if (p.bubbleT <= 0) { p.model.remove(p.bubble); p.bubble = null; } }

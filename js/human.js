@@ -326,6 +326,8 @@ export function animateHuman(g, speed, dt) {
   if (u.wave) { B.upperArmR.rotation.set(-2.6, 0, 0.15); B.foreArmR.rotation.set(Math.sin(t * 9) * 0.45, 0, 0.25); }
   if (u.cheer) { B.upperArmL.rotation.set(2.5, 0, 0.2); B.upperArmR.rotation.set(-2.5, 0, 0.2); B.foreArmL.rotation.z = 0.3 + Math.sin(t * 10) * 0.2; B.foreArmR.rotation.z = 0.3 + Math.cos(t * 10) * 0.2; }
   if (u.pray) { B.upperArmL.rotation.set(-0.35, 0, 0.55); B.upperArmR.rotation.set(0.35, 0, 0.55); B.foreArmL.rotation.set(-0.6, 0, 1.6); B.foreArmR.rotation.set(0.6, 0, 1.6); B.neck.rotation.z = -0.35; }
+  if (u.dance) { const k = Math.sin(t * 7); B.hips.position.y = u.hipY + Math.abs(k) * 0.05; B.hips.rotation.y = k * 0.3; B.spine.rotation.z = k * 0.1; B.upperArmL.rotation.set(1.3 + k * 1.0, 0, 0.5); B.upperArmR.rotation.set(-1.3 + k * 1.0, 0, 0.5); B.foreArmL.rotation.z = 1.2 + k * 0.4; B.foreArmR.rotation.z = 1.2 - k * 0.4; B.thighL.rotation.z = Math.max(0, k) * 0.4; B.shinL.rotation.z = -Math.max(0, k) * 0.7; B.thighR.rotation.z = Math.max(0, -k) * 0.4; B.shinR.rotation.z = -Math.max(0, -k) * 0.7; B.head.rotation.z = k * 0.1; }
+  if (u.clap) { const k = Math.abs(Math.sin(t * 9)); B.upperArmL.rotation.set(0.3 + k * 0.2, 0, 0.9); B.upperArmR.rotation.set(-0.3 - k * 0.2, 0, 0.9); B.foreArmL.rotation.set(-0.5, 0, 1.1); B.foreArmR.rotation.set(0.5, 0, 1.1); }
   if (u.carry) { B.upperArmL.rotation.set(0.9, 0, -0.35); B.upperArmR.rotation.set(-0.9, 0, -0.35); B.foreArmL.rotation.z = 1.9; B.foreArmR.rotation.z = 1.9; }
 }
 export function lieDown(g, on) {

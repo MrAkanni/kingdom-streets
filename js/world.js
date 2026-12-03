@@ -177,60 +177,121 @@ export function buildWorld(scene, quality) {
   const BRICKS = ['#b5654a', '#a0523d', '#c27a5a', '#8e4a38', '#b86b4b'], GLASS = ['#cfe3f2', '#bcd6d0', '#d9cdb8', '#c5cde0', '#e0e6ec'];
   const col = new THREE.Color();
   const trimGeos = [], finGeos = [], balcGeos = [], railGeos = [], tankGeos = [];
-  const facadeBox = (w, h, d, cx, y0, cz, floors, style, c, off) => {
-    const geo = new THREE.BoxGeometry(w, h, d), uv = geo.attributes.uv, n = geo.attributes.normal, colors = new Float32Array(uv.count * 3);
-    for (let i = 0; i < uv.count; i++) {
-      const nx = n.getX(i), ny = n.getY(i);
-      if (Math.abs(ny) > 0.5) { uv.setXY(i, 0.004, 0.996); colors.set([c.r * 0.55, c.g * 0.55, c.b * 0.55], i * 3); continue; }
-      const fw = Math.abs(nx) > 0.5 ? d : w;
-      uv.setXY(i, uv.getX(i) * Math.max(1, Math.round(fw / 4)) / 4 + off, uv.getY(i) * floors / 4);
-      const sh = Math.abs(nx) > 0.5 ? 0.92 : 1; colors.set([c.r * sh, c.g * sh, c.b * sh], i * 3);
-    }
-    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3)); geo.translate(cx, y0 + h / 2, cz); bGeosBy[style].push(geo);
+  /* ---- shaped buildings: outlines with rounded / chamfered corners, round towers, crowns and pitched roofs ---- */
+  const outline = (w, d, r, seg = 5, kind = 'rect') => {
+    const pts = [];
+    if (kind === 'ellipse') { const n = 40; for (let i = 0; i < n; i++) { const a = -i / n * Math.PI * 2; pts.push([Math.cos(a) * w / 2, Math.sin(a) * d / 2]); } return pts; }
+    r = Math.min(r, w / 2 - 0.01, d / 2 - 0.01);
+    if (r <= 0.01) return [[w / 2, d / 2], [w / 2, -d / 2], [-w / 2, -d / 2], [-w / 2, d / 2]];
+    for (const [cx0, cz0, a0] of [[w / 2 - r, d / 2 - r, Math.PI / 2], [w / 2 - r, -d / 2 + r, 0], [-w / 2 + r, -d / 2 + r, -Math.PI / 2], [-w / 2 + r, d / 2 - r, -Math.PI]])
+      for (let k = 0; k <= seg; k++) { const a = a0 - k / seg * Math.PI / 2; pts.push([cx0 + Math.cos(a) * r, cz0 + Math.sin(a) * r]); }
+    return pts;
   };
-  const ring = (arr, w, d, cx, y, cz, th, out) => { arr.push(new THREE.BoxGeometry(w + out * 2, th, out * 2 + 0.01).translate(cx, y, cz - d / 2), new THREE.BoxGeometry(w + out * 2, th, out * 2 + 0.01).translate(cx, y, cz + d / 2), new THREE.BoxGeometry(out * 2 + 0.01, th, d).translate(cx - w / 2, y, cz), new THREE.BoxGeometry(out * 2 + 0.01, th, d).translate(cx + w / 2, y, cz)); };
+  // walls (+ optional flat roof cap) around an outline; facade UVs keep 4 m window bays and 3.5 m floors
+  const shapePrism = (pts, cx, y0, h, cz, c, off, list, cap = true, shadeK = 1) => {
+    const pos = [], nor = [], uv = [], colr = [], n = pts.length;
+    let cxm = 0, czm = 0; for (const p of pts) { cxm += p[0]; czm += p[1]; } cxm /= n; czm /= n;
+    const en = []; for (let i = 0; i < n; i++) { const A = pts[i], B = pts[(i + 1) % n]; let nx = -(B[1] - A[1]), nz = B[0] - A[0]; const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l; const mx = (A[0] + B[0]) / 2 - cxm, mz = (A[1] + B[1]) / 2 - czm; if (nx * mx + nz * mz < 0) { nx = -nx; nz = -nz; } en.push([nx, nz]); }
+    const vn = i => { const a = en[(i - 1 + n) % n], b = en[i]; return a[0] * b[0] + a[1] * b[1] > 0.75 ? (() => { const x = a[0] + b[0], z = a[1] + b[1], l = Math.hypot(x, z); return [x / l, z / l]; })() : null; };
+    let s0 = 0;
+    for (let i = 0; i < n; i++) {
+      const A = pts[i], B = pts[(i + 1) % n], len = Math.hypot(B[0] - A[0], B[1] - A[1]), e = en[i];
+      const nA = vn(i) || e, nB = vn((i + 1) % n) || e;
+      const u0 = s0 / 16 + off, u1 = (s0 + len) / 16 + off, v1 = h / 14; s0 += len;
+      const sh = (0.9 + 0.1 * Math.abs(e[0])) * shadeK;
+      const V = [[A, 0, nA, u0, 0], [B, 0, nB, u1, 0], [B, h, nB, u1, v1], [A, 0, nA, u0, 0], [B, h, nB, u1, v1], [A, h, nA, u0, v1]];
+      // check winding against the outward normal
+      const ex = B[0] - A[0], ez = B[1] - A[1], flip = (-ez * e[0] + ex * e[1]) < 0;
+      const order = flip ? [0, 2, 1, 3, 5, 4] : [0, 1, 2, 3, 4, 5];
+      for (const k of order) { const [P, y, N, u, v] = V[k]; pos.push(cx + P[0], y0 + y, cz + P[1]); nor.push(N[0], 0, N[1]); uv.push(u, v); colr.push(c.r * sh, c.g * sh, c.b * sh); }
+    }
+    if (cap) { // flat roof cap (fan, works for convex outlines)
+      const A0 = pts[0], B0 = pts[1 % n], upw = ((B0[0] - cxm) * (A0[1] - czm) - (B0[1] - czm) * (A0[0] - cxm)) < 0;
+      for (let i = 0; i < n; i++) { const A = pts[i], B = pts[(i + 1) % n]; for (const P of upw ? [[cxm, czm], B, A] : [[cxm, czm], A, B]) { pos.push(cx + P[0], y0 + h, cz + P[1]); nor.push(0, 1, 0); uv.push(0.004, 0.996); colr.push(c.r * 0.5, c.g * 0.5, c.b * 0.5); } }
+      // make sure the fan faces up
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
+    list.push(g); return g;
+  };
+  const band = (arr, pts, grow, cx, y, cz, th) => { const big = pts.map(([x, z]) => { const l = Math.hypot(x, z) || 1; return [x + x / l * grow, z + z / l * grow]; }); const c2 = new THREE.Color('#ffffff'); arr.push(shapePrism(big, cx, y, th, cz, c2, 0, [], true)); };
+  const roofTileGeos = [], gableGeos = [], spireGeos = [];
+  const pitched = (w, d, cx, y, cz, c) => { // gable roof along the longer side with overhang
+    const along = w >= d, L = (along ? w : d) + 0.8, Wd2 = (along ? d : w) / 2 + 0.5, rh = Math.min(5, (along ? d : w) * 0.38);
+    const P = (a, b, h) => along ? [cx + a, y + h, cz + b] : [cx + b, y + h, cz + a];
+    const tri = (A, B, C, list, uvs) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([...A, ...B, ...C], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs || [0, 0, 1, 0, 0.5, 1], 2)); g.computeVertexNormals(); list.push(g); };
+    for (const sd of [-1, 1]) { const a0 = P(-L / 2, sd * Wd2, -0.15), a1 = P(L / 2, sd * Wd2, -0.15), r0 = P(-L / 2, 0, rh), r1 = P(L / 2, 0, rh); const su = L / 3, sv = Math.hypot(Wd2, rh) / 3;
+      if (sd > 0 === along) { tri(a0, r1, a1, roofTileGeos, [0, 0, su, sv, su, 0]); tri(a0, r0, r1, roofTileGeos, [0, 0, 0, sv, su, sv]); } else { tri(a0, a1, r1, roofTileGeos, [0, 0, su, 0, su, sv]); tri(a0, r1, r0, roofTileGeos, [0, 0, su, sv, 0, sv]); } }
+    for (const e of [-1, 1]) { const g0 = P(e * (L / 2 - 0.4), -Wd2 + 0.5, 0), g1 = P(e * (L / 2 - 0.4), Wd2 - 0.5, 0), gt = P(e * (L / 2 - 0.4), 0, rh - 0.2); const gg = new THREE.BufferGeometry(); const arr = (e > 0) === along ? [...g0, ...gt, ...g1] : [...g0, ...g1, ...gt]; gg.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); gg.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0.5, 1], 2)); gg.setAttribute('color', new THREE.Float32BufferAttribute([c.r, c.g, c.b, c.r, c.g, c.b, c.r, c.g, c.b], 3)); gg.computeVertexNormals(); gableGeos.push(gg); }
+    // chimney
+    const chx = cx + (along ? L * 0.25 : Wd2 * 0.3), chz = cz + (along ? Wd2 * 0.3 : L * 0.25); spireGeos.push(new THREE.BoxGeometry(0.8, rh + 1.2, 0.8).translate(chx, y + (rh + 1.2) / 2, chz));
+    return rh;
+  };
   for (const b of buildings) {
-    const w = b.w * T - 0.6, d = b.h * T - 0.6, h = b.floors * 3.5;
+    const w = b.w * T - 0.6, d = b.h * T - 0.6;
     b.style = b.floors >= 10 ? (Math.random() < 0.65 ? 'glass' : 'concrete') : (Math.random() < 0.5 ? 'brick' : 'concrete');
     col.set(b.style === 'brick' ? BRICKS[Math.floor(Math.random() * BRICKS.length)] : b.style === 'glass' ? GLASS[Math.floor(Math.random() * GLASS.length)] : b.col);
-    const off = Math.floor(Math.random() * 4) / 4;
-    const cx = b.x * T + b.w * T / 2, cz = b.y * T + b.h * T / 2;
-    // tall towers get a set-back crown
-    const setback = b.floors >= 14 && w > 10 && d > 10 && Math.random() < 0.7;
-    const lowF = setback ? Math.round(b.floors * (0.55 + Math.random() * 0.2)) : b.floors;
-    facadeBox(w, lowF * 3.5, d, cx, 0.18, cz, lowF, b.style, col, off);
-    let top = lowF * 3.5 + 0.18, tw = w, td = d;
-    if (setback) { tw = w - 4; td = d - 4; const uf = b.floors - lowF; facadeBox(tw, uf * 3.5, td, cx, top, cz, uf, b.style, col, off); ring(trimGeos, w, d, cx, top + 0.2, cz, 0.4, 0.25); top += uf * 3.5; }
-    // cornice and floor bands
-    ring(trimGeos, tw, td, cx, top - 0.25, cz, 0.5, 0.3);
-    if (b.style !== 'glass') { ring(trimGeos, w, d, cx, 3.9, cz, 0.35, 0.2); for (let f = 4; f < lowF; f += 4) ring(trimGeos, w, d, cx, 0.18 + f * 3.5, cz, 0.18, 0.1); }
-    else { // vertical mullion fins on glass towers
-      for (const [len, along, fixed, ax] of [[w, 'x', cz - d / 2, 0], [w, 'x', cz + d / 2, 0], [d, 'z', cx - w / 2, 1], [d, 'z', cx + w / 2, 1]]) {
-        const n = Math.max(2, Math.round(len / 4)); for (let k = 0; k <= n; k++) { const t = -len / 2 + k * len / n; finGeos.push(ax ? new THREE.BoxGeometry(0.35, lowF * 3.5, 0.18).translate(fixed, 0.18 + lowF * 1.75, cz + t) : new THREE.BoxGeometry(0.18, lowF * 3.5, 0.35).translate(cx + t, 0.18 + lowF * 1.75, fixed)); }
+    const off = Math.floor(Math.random() * 4) / 4, list = bGeosBy[b.style];
+    const cx = b.x * T + b.w * T / 2, cz = b.y * T + b.h * T / 2, F = b.floors;
+    let top, tw, td, topPts, crown = false;
+    if (b.style === 'glass') {
+      // towers: podium + shaped shaft (rounded, chamfered or elliptical) + tapering crown
+      const design = Math.random(), podF = 2 + Math.floor(Math.random() * 2);
+      const baseR = 1.5, base = outline(w, d, baseR, 3);
+      shapePrism(base, cx, 0.18, podF * 3.5, cz, col, off, list); band(trimGeos, base, 0.35, cx, 0.18 + podF * 3.5 - 0.2, cz, 0.45);
+      tw = w - 3; td = d - 3;
+      const shaft = design < 0.35 ? outline(tw, td, 0, 0, 'ellipse') : design < 0.7 ? outline(tw, td, Math.min(tw, td) * 0.3, 6) : outline(tw, td, Math.min(tw, td) * 0.22, 1);
+      const shF = F - podF - (F >= 14 ? 3 : 0);
+      shapePrism(shaft, cx, 0.18 + podF * 3.5, shF * 3.5, cz, col, off, list); top = 0.18 + (podF + shF) * 3.5; topPts = shaft;
+      // mullion fins around the shaft outline
+      let acc = 0; for (let i = 0; i < shaft.length; i++) { const A = shaft[i], B = shaft[(i + 1) % shaft.length], len = Math.hypot(B[0] - A[0], B[1] - A[1]); acc += len; if (acc < 4 && shaft.length > 8) continue; acc = 0; const ang = Math.atan2(B[1] - A[1], B[0] - A[0]); finGeos.push(new THREE.BoxGeometry(0.16, shF * 3.5, 0.4).rotateY(-ang).translate(cx + A[0] * 1.01, 0.18 + podF * 3.5 + shF * 1.75, cz + A[1] * 1.01)); }
+      if (F >= 14) { // crown: two shrinking tiers and a spire
+        let k = 0.82; for (let t = 0; t < 2; t++) { const cp = shaft.map(([x, z]) => [x * k, z * k]); shapePrism(cp, cx, top, 1.5 * 3.5, cz, col, off, list); band(trimGeos, cp, 0.3, cx, top - 0.1, cz, 0.3); top += 1.5 * 3.5; k -= 0.18; topPts = cp; }
+        spireGeos.push(new THREE.ConeGeometry(0.5, 9 + Math.random() * 8, 8).translate(cx, top + 6, cz)); crown = true;
+      }
+      tw *= crown ? 0.5 : 1; td *= crown ? 0.5 : 1;
+    } else {
+      const r = b.style === 'brick' ? 0.5 + Math.random() * 0.8 : 1 + Math.random() * 2.5, seg = Math.random() < 0.35 ? 1 : 4;
+      const base = outline(w, d, r, seg);
+      const setback = F >= 8 && w > 12 && d > 12 && Math.random() < 0.5;
+      const lowF = setback ? Math.round(F * 0.65) : F;
+      shapePrism(base, cx, 0.18, lowF * 3.5, cz, col, off, list); top = 0.18 + lowF * 3.5; tw = w; td = d; topPts = base;
+      band(trimGeos, base, 0.25, cx, 3.75, cz, 0.35);
+      for (let f = 4; f < lowF; f += 4) band(trimGeos, base, 0.12, cx, 0.18 + f * 3.5 - 0.09, cz, 0.18);
+      if (setback) { band(trimGeos, base, 0.3, cx, top - 0.2, cz, 0.45); tw = w - 4; td = d - 4; const up = outline(tw, td, r + 1, seg); shapePrism(up, cx, top, (F - lowF) * 3.5, cz, col, off, list); top += (F - lowF) * 3.5; topPts = up; }
+      band(trimGeos, topPts, 0.35, cx, top - 0.3, cz, 0.55);
+      // low brick houses get a proper pitched roof
+      if (b.style === 'brick' && F <= 6 && Math.random() < 0.75) { const rh = pitched(tw, td, cx, top, cz, col); b.pitched = true; top += 0.1; }
+      // balconies along the longer face
+      if (F >= 4 && F <= 10 && Math.random() < 0.6) {
+        const face = Math.random() < 0.5 ? -1 : 1, nb = Math.max(1, Math.floor((w - 2 * r) / 8));
+        for (let f = 2; f < lowF; f++) for (let k = 0; k < nb; k++) {
+          const bx = cx - (w - 2 * r) / 2 + (k + 0.5) * (w - 2 * r) / nb, by = 0.18 + f * 3.5, bz = cz + face * (d / 2 + 0.6);
+          balcGeos.push(new THREE.BoxGeometry(2.6, 0.15, 1.2).translate(bx, by, bz));
+          railGeos.push(new THREE.BoxGeometry(2.6, 0.06, 0.06).translate(bx, by + 1, bz + face * 0.57), new THREE.BoxGeometry(0.06, 1, 0.06).translate(bx - 1.27, by + 0.5, bz + face * 0.57), new THREE.BoxGeometry(0.06, 1, 0.06).translate(bx + 1.27, by + 0.5, bz + face * 0.57), new THREE.BoxGeometry(2.6, 0.5, 0.03).translate(bx, by + 0.45, bz + face * 0.58));
+        }
       }
     }
-    // balconies on mid-rise brick / concrete blocks
-    if (b.style !== 'glass' && b.floors >= 4 && b.floors <= 10 && Math.random() < 0.6) {
-      const face = Math.random() < 0.5 ? -1 : 1, nb = Math.max(1, Math.floor(w / 8));
-      for (let f = 2; f < b.floors; f++) for (let k = 0; k < nb; k++) {
-        const bx = cx - w / 2 + (k + 0.5) * w / nb, by = 0.18 + f * 3.5, bz = cz + face * (d / 2 + 0.6);
-        balcGeos.push(new THREE.BoxGeometry(2.6, 0.15, 1.2).translate(bx, by, bz));
-        railGeos.push(new THREE.BoxGeometry(2.6, 0.06, 0.06).translate(bx, by + 1, bz + face * 0.57), new THREE.BoxGeometry(0.06, 1, 0.06).translate(bx - 1.27, by + 0.5, bz + face * 0.57), new THREE.BoxGeometry(0.06, 1, 0.06).translate(bx + 1.27, by + 0.5, bz + face * 0.57), new THREE.BoxGeometry(2.6, 0.5, 0.03).translate(bx, by + 0.45, bz + face * 0.58));
-      }
-    }
-    // roof clutter
-    roofGeos.push(new THREE.BoxGeometry(tw, 0.6, 0.3).translate(cx, top + 0.3, cz - td / 2 + 0.15), new THREE.BoxGeometry(tw, 0.6, 0.3).translate(cx, top + 0.3, cz + td / 2 - 0.15),
-      new THREE.BoxGeometry(0.3, 0.6, td).translate(cx - tw / 2 + 0.15, top + 0.3, cz), new THREE.BoxGeometry(0.3, 0.6, td).translate(cx + tw / 2 - 0.15, top + 0.3, cz));
+    if (b.pitched) continue;
+    // roof clutter (parapet follows the outline)
+    band(roofGeos, topPts.map(([x, z]) => [x * 0.985, z * 0.985]), 0, cx, top, cz, 0.6);
+    if (crown) continue;
     const nAC = 1 + Math.floor(Math.random() * 3);
-    for (let k = 0; k < nAC; k++) { const ax = cx + (Math.random() - 0.5) * (tw - 4), az = cz + (Math.random() - 0.5) * (td - 4); roofGeos.push(new THREE.BoxGeometry(1.6, 1, 1.2).translate(ax, top + 0.5, az)); finGeos.push(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 12).translate(ax, top + 1.03, az)); }
-    if (b.style === 'brick' && Math.random() < 0.7) { const tx = cx + (Math.random() - 0.5) * (tw - 5), tz = cz + (Math.random() - 0.5) * (td - 5); tankGeos.push(new THREE.CylinderGeometry(1.3, 1.3, 2.4, 14).translate(tx, top + 3.2, tz), new THREE.ConeGeometry(1.45, 0.9, 14).translate(tx, top + 4.85, tz)); for (const [lx, lz] of [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]]) railGeos.push(new THREE.BoxGeometry(0.12, 2, 0.12).translate(tx + lx, top + 1, tz + lz)); }
-    if (b.floors > 12) { roofGeos.push(new THREE.CylinderGeometry(1.2, 1.2, 2.4, 10).translate(cx + tw / 4, top + 1.2, cz - td / 4)); railGeos.push(new THREE.CylinderGeometry(0.08, 0.12, 7, 5).translate(cx - tw / 4, top + 3.5, cz + td / 4)); }
+    for (let k = 0; k < nAC; k++) { const ax = cx + (Math.random() - 0.5) * (tw * 0.6 - 3), az = cz + (Math.random() - 0.5) * (td * 0.6 - 3); roofGeos.push(new THREE.BoxGeometry(1.6, 1, 1.2).translate(ax, top + 0.5, az)); finGeos.push(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 12).translate(ax, top + 1.03, az)); }
+    if (b.style === 'brick' && Math.random() < 0.7) { const tx = cx + (Math.random() - 0.5) * (tw * 0.5 - 3), tz = cz + (Math.random() - 0.5) * (td * 0.5 - 3); tankGeos.push(new THREE.CylinderGeometry(1.3, 1.3, 2.4, 14).translate(tx, top + 3.2, tz), new THREE.ConeGeometry(1.45, 0.9, 14).translate(tx, top + 4.85, tz)); for (const [lx, lz] of [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]]) railGeos.push(new THREE.BoxGeometry(0.12, 2, 0.12).translate(tx + lx, top + 1, tz + lz)); }
+    if (F > 12) { roofGeos.push(new THREE.CylinderGeometry(1.2, 1.2, 2.4, 10).translate(cx + tw / 5, top + 1.2, cz - td / 5)); railGeos.push(new THREE.CylinderGeometry(0.08, 0.12, 7, 5).translate(cx - tw / 5, top + 3.5, cz + td / 5)); }
   }
+  // roof tiles texture
+  const roofTex = canvasTex(256, (x, s) => { x.fillStyle = '#9a4a32'; x.fillRect(0, 0, s, s); for (let j = 0; j < 8; j++) for (let i = 0; i < 9; i++) { const o = j % 2 ? 16 : 0, k = 0.8 + Math.random() * 0.3; x.fillStyle = `rgb(${170 * k | 0},${82 * k | 0},${56 * k | 0})`; x.beginPath(); x.ellipse(i * 32 - o + 16, j * 32 + 22, 15, 14, 0, 0, Math.PI); x.fill(); x.fillStyle = 'rgba(0,0,0,.25)'; x.fillRect(i * 32 - o, j * 32 + 20, 32, 2); } });
+  roofTex.wrapS = roofTex.wrapT = THREE.RepeatWrapping;
+  if (roofTileGeos.length) { const rm = new THREE.Mesh(mergeGeometries(roofTileGeos), new THREE.MeshStandardMaterial({ map: roofTex, roughness: 0.85, side: THREE.DoubleSide })); rm.castShadow = rm.receiveShadow = true; S.add(rm); }
+  if (gableGeos.length) { const gm = new THREE.Mesh(mergeGeometries(gableGeos), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide })); gm.castShadow = true; S.add(gm); }
+  if (spireGeos.length) { const sm = new THREE.Mesh(mergeGeometries(spireGeos.map(g => g.index ? g.toNonIndexed() : g)), mat('#8d8478', { roughness: 0.7, metalness: 0.3 })); sm.castShadow = true; S.add(sm); }
   for (const k in bGeosBy) if (bGeosBy[k].length) { const bm = new THREE.Mesh(mergeGeometries(bGeosBy[k]), STY[k]); bm.castShadow = bm.receiveShadow = true; S.add(bm); }
-  const addMerged = (geos, m) => { if (!geos.length) return; const me = new THREE.Mesh(mergeGeometries(geos.map(g => g.index ? g.toNonIndexed() : g)), m); me.castShadow = me.receiveShadow = true; S.add(me); };
+  const strip = g => { g = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); return g; };
+  const addMerged = (geos, m) => { if (!geos.length) return; const me = new THREE.Mesh(mergeGeometries(geos.map(strip)), m); me.castShadow = me.receiveShadow = true; S.add(me); };
   addMerged(trimGeos, mat('#d8d0c2', { roughness: 0.8 })); addMerged(finGeos, mat('#39424e', { metalness: 0.6, roughness: 0.35 }));
   addMerged(balcGeos, mat('#cfc8bb', { roughness: 0.85 })); addMerged(railGeos, mat('#2d2f33', { metalness: 0.5, roughness: 0.5 })); addMerged(tankGeos, mat('#6b4a2f', { roughness: 0.9 }));
-  const roofMesh = new THREE.Mesh(mergeGeometries(roofGeos.map(g => g.index ? g.toNonIndexed() : g)), mat('#8f8a84')); roofMesh.castShadow = true; roofMesh.receiveShadow = true; S.add(roofMesh);
+  const roofMesh = new THREE.Mesh(mergeGeometries(roofGeos.map(strip)), mat('#8f8a84')); roofMesh.castShadow = true; roofMesh.receiveShadow = true; S.add(roofMesh);
 
   /* ---------- landmarks ---------- */
   W.stained = []; W.lmFacades = [];

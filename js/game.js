@@ -192,7 +192,7 @@ harbourBoat.m.add(SEAW.fish); SEAW.fish.position.set(-0.6, -0.1, 0);
 const FISHER = (robe, skin, extra = {}) => ({ look: Object.assign({ body: 'm', outfit: 'robe', robeCol: robe, hairStyle: 'headcloth', clothCol: '#efe6d2', skin, beard: true, beardCol: '#2b1a10' }, extra) });
 mkNPC('peter', 'Peter', PIER.x0 - 2.4, PIER.z0 + 4, { a: 0, look: FISHER('#6b4f3a', '#a86b3c') });
 mkNPC('zebedee', 'Zebedee', SEA.cx + 22, PIER.z0 + 5, { a: Math.PI / 2, look: FISHER('#3d5a80', '#c68642', { beardCol: '#dcdcdc', hair: '#dcdcdc' }) });
-mkNPC('james', 'James', (PIER.x0 + PIER.x1) / 2, PIER.z1 - 1.5, { a: -Math.PI / 2, look: FISHER('#588157', '#8d5524') });
+mkNPC('james', 'James', (PIER.x0 + PIER.x1) / 2, PIER.z0 + 9, { a: Math.PI / 2, look: FISHER('#588157', '#8d5524') });
 mkNPC('thomas', 'Thomas', THOMAS_HOME.x, THOMAS_HOME.z, { a: 0, look: FISHER('#9d4edd', '#6f4a2a'), y: 0.45 }); NPC.thomas.model.userData.sit = true;
 const SWIM = [[SEA.cx + 60, SEA.cz + 30], [SEA.cx + 82, SEA.cz + 52], [SEA.cx + 92, SEA.cz + 24]];
 const SWIMMERS = SWIM.map((p, i) => mkNPC('sw' + i, ['Jude', 'Simon', 'Nathan'][i], p[0], p[1], { hidden: true, look: { body: 'm', outfit: ['tee', 'tee', 'hoodie'][i], top: ['#e63946', '#f4a261', '#2a9d8f'][i], skin: ['#8d5524', '#c68642', '#5c3a21'][i] } }));
@@ -656,7 +656,7 @@ addEventListener('keydown', e => {
   if (k === 'escape' || k === 'p') { if ($('modal').classList.contains('hide')) pauseMenu(); else if (paused && $('card').classList.contains('menu')) closeModal(); }
   if (paused) return;
   if (k === 'e' || k === 'f' || k === 'enter') { actionQ = true; e.preventDefault(); }
-  if (k === 'h') audio.horn();
+  if (k === 'h') audio.horn(); if (k === 'g' && settings.autoDrive !== false) toggleAuto(); if (k === 'x' && playing && !paused) toggleEmotes();
   if (k === 'r') nextStation();
   if (k === 't') toggleRides();
   if (k === 'y' && online.state === 'online') toggleQuick();
@@ -671,7 +671,7 @@ const joy = { id: null, bx: 0, by: 0, x: 0, y: 0 }, look = { id: null, lx: 0, ly
 const cv = $('c');
 cv.addEventListener('pointerdown', e => {
   audio.init(); if (paused && !photo.on && !garaging) return;
-  if (!photo.on && !garaging && e.pointerType !== 'mouse' && e.clientX < innerWidth * 0.45 && joy.id === null) {
+  if (!photo.on && !garaging && e.pointerType !== 'mouse' && (settings.lefty ? e.clientX > innerWidth * 0.55 : e.clientX < innerWidth * 0.45) && joy.id === null) {
     joy.id = e.pointerId; joy.bx = e.clientX; joy.by = e.clientY; joy.x = joy.y = 0;
     const jb = $('joy'); jb.style.left = e.clientX + 'px'; jb.style.top = e.clientY + 'px'; jb.classList.add('on'); $('knob').style.transform = 'translate(-50%,-50%)';
   } else if (look.id === null) { look.id = e.pointerId; look.lx = e.clientX; look.ly = e.clientY; }
@@ -683,8 +683,8 @@ cv.addEventListener('pointermove', e => {
     if (m > RR) { dx *= RR / m; dy *= RR / m; } joy.x = dx / RR; joy.y = dy / RR;
     $('knob').style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
   } else if (e.pointerId === look.id) {
-    const sens = e.pointerType === 'mouse' ? 0.006 : 0.008;
-    cam.yaw += (e.clientX - look.lx) * sens; cam.pitch = clamp(cam.pitch + (e.clientY - look.ly) * 0.005, 0.05, 1.25);
+    const sens = (e.pointerType === 'mouse' ? 0.006 : 0.008) * (settings.sens || 1);
+    cam.yaw += (e.clientX - look.lx) * sens; cam.pitch = clamp(cam.pitch + (e.clientY - look.ly) * 0.005 * (settings.sens || 1) * (settings.invert ? -1 : 1), 0.05, 1.25);
     look.lx = e.clientX; look.ly = e.clientY; cam.lastDrag = performance.now() / 1000;
   }
 });
@@ -693,12 +693,12 @@ cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', e
 cv.addEventListener('wheel', e => { if (photo.on) photo.r = clamp(photo.r * (e.deltaY > 0 ? 1.1 : 0.9), 2.2, 40); else cam.zoom = clamp(cam.zoom * (e.deltaY > 0 ? 1.1 : 0.9), 0.55, 1.8); e.preventDefault(); }, { passive: false });
 function nextStation() { const i = STATIONS.findIndex(x => x.id === audio.station); const st = STATIONS[(i + 1) % STATIONS.length]; audio.station = st.id; audio.radioOn = st.id !== 'off'; settings.station = st.id; store.set('ks-settings', settings); toast('📻 ' + st.name + (st.sub ? ' · ' + st.sub : ''), 1800); }
 const hold = {};
-for (const id of ['act', 'brake', 'horn', 'jump', 'rides', 'menuBtn']) {
+for (const id of ['act', 'brake', 'horn', 'jump', 'rides', 'menuBtn', 'autoBtn', 'emoBtn']) {
   const el = $(id);
   el.addEventListener('pointerdown', e => {
     e.preventDefault(); e.stopPropagation(); audio.init(); hold[id] = true;
     if (id === 'act') actionQ = true; if (id === 'horn') audio.horn(); if (id === 'jump' && !P.car && P.y <= 0.001) P.vy = 5.2;
-    if (id === 'rides') toggleRides(); if (id === 'menuBtn' && playing && !paused) pauseMenu();
+    if (id === 'rides') toggleRides(); if (id === 'menuBtn' && playing && !paused) pauseMenu(); if (id === 'autoBtn') toggleAuto(); if (id === 'emoBtn') toggleEmotes();
   });
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(ev, () => hold[id] = false);
 }
@@ -741,11 +741,14 @@ function exitCar() {
 function candidate() {
   const s = curStep();
   if (s && s.act) { const a = s.act(M.data); if (a) return a; }
+  if (P.car && P.car.boat && canFishHere() && !(s && s.many && s.boat)) return fishing.on ? { label: fishing.bite > 0 ? 'Reel in! 🎣' : 'Reel in', fn: reelIn } : { label: 'Fish 🎣', fn: startFishing };
   if (P.car && P.car.boat && s && s.many && s.boat && Math.abs(P.speed) < 4) for (const n of s.many()) if (dist(n, P) < 5.5) return { label: s.label, fn: () => { s.do(n, M.data); if (s.done(M.data)) advance(); } };
   if (P.car) return Math.abs(P.speed) < (P.car.boat ? 3 : 7) ? (P.car.boat ? (boatExitSpot(P.car) || S.waterWalk || waterMission ? { label: boatExitSpot(P.car) ? 'Get out' : 'Step onto the water', fn: exitCar } : null) : { label: 'Exit car', fn: exitCar }) : null;
   if (s && s.npc) { const n = NPC[s.npc]; if (!n.follow && !n.hidden && dist(n, P) < 2.8) return { label: s.label, fn: () => { s.do(M.data); advance(); } }; }
   if (s && s.many && !s.boat && (s.need || []).every(id => withPlayer(NPC[id]))) for (const n of s.many()) if (dist(n, P) < 2.8) return { label: s.label, fn: () => { s.do(n, M.data); if (s.done(M.data)) advance(); } };
   const ec = evCandidate(); if (ec) return ec;
+  if (!M && dist(P, NPC.noah) < 3 && !NPC.noah.hidden) return { label: S.pet ? 'Puppy options 🐶' : 'Adopt a puppy 🐶', fn: adoptMenu };
+  if (canFishHere()) return fishing.on ? { label: fishing.bite > 0 ? 'Reel in! 🎣' : 'Reel in', fn: reelIn } : { label: 'Fish 🎣', fn: startFishing };
   if (XMAS && XM && !S.knelt && dist(P, XM.stable) < 4) return { label: 'Kneel & worship', fn: () => { S.knelt = true; verseCard('For there is born to you today, in David’s city, a Savior, who is Christ the Lord.', 'Luke 2:11', 8000); addGrace(25, P); vfx.sparkle(XM.stable.x, 1.5, XM.stable.z, '#fff1c4', 30); audio.passed(); } };
   for (const p of peds) if (p.needy && !p.down && dist(p, P) < 2.6) return { label: 'Help ' + p.needy.e, fn: () => helpPed(p) };
   for (const c of cars) if (c.boat && !c.hidden && dist(c, P) < 5) return c.own ? { label: 'Board boat ⛵', fn: () => enterCar(c) } : { label: 'Board boat', fn: () => toast(`That’s ${c.name}. Ask before you borrow it!`, 2500) };
@@ -1063,7 +1066,7 @@ function updateScrolls(t) {
 }
 
 function update(dt, t) {
-  const iv = input();
+  const iv = autoInput(input());
   if (P.car) updatePlayerCar(dt, iv); else { updatePlayerFoot(dt, iv); audio.engine(false, 0, 0); }
   crashCool -= dt;
   lightT += dt; const ph = lightPhase(lightT); if (ph !== phase) { phase = ph; setLights(Wd, phase); }
@@ -1075,7 +1078,7 @@ function update(dt, t) {
   saveT -= dt; if (saveT <= 0) { saveT = 10; saveGame(); }
   audio.radio(!!P.car, dt);
   audio.ambient(dt, night, !P.car);
-  emoteT -= dt; { const u = P.model.userData; u.wave = emoteT > 0 && myEmote === 'wave'; u.cheer = emoteT > 0 && myEmote === 'cheer'; u.pray = emoteT > 0 && myEmote === 'pray'; }
+  emoteT -= dt; { const u = P.model.userData; if (P.speed > 0.5 && emoteT > 0 && (myEmote === 'sit' || myEmote === 'dance')) emoteT = 0; u.wave = emoteT > 0 && myEmote === 'wave'; u.cheer = emoteT > 0 && myEmote === 'cheer'; u.pray = emoteT > 0 && myEmote === 'pray'; u.dance = emoteT > 0 && myEmote === 'dance'; u.clap = emoteT > 0 && myEmote === 'clap'; u.sit = emoteT > 0 && myEmote === 'sit'; }
   const siren = P.car === ambCar && M && M.def.id === 'ambulance'; audio.siren(siren); if (ambCar.m.userData.bar) ambCar.m.userData.bar.emissiveIntensity = siren ? (Math.sin(performance.now() / 90) > 0 ? 3 : 0.2) : 0.6;
   updateDistrict();
   if (S.wp && !M && dist(P, S.wp) < (P.car ? 12 : 6)) { S.wp = null; audio.chime(); toast('📍 You’ve arrived!', 2200); }
@@ -1225,11 +1228,11 @@ function updateCamera(dt) {
   // keep camera out of buildings
   let d = cam.dist; const cp = Math.cos(cam.pitch), spch = Math.sin(cam.pitch);
   for (let s = 1; s <= d; s += 0.5) { const x = cam.tx - Math.cos(cam.yaw) * cp * s, z = cam.tz - Math.sin(cam.yaw) * cp * s, y = cam.ty + spch * s; if (heightAt(x, z) > y - 0.5) { d = Math.max(1.5, s - 0.8); break; } }
-  const sh = cam.shake; cam.shake = Math.max(0, cam.shake - dt * 2.5);
+  const sh = settings.shake === false ? 0 : cam.shake; cam.shake = Math.max(0, cam.shake - dt * 2.5);
   camera.position.set(cam.tx - Math.cos(cam.yaw) * cp * d + (Math.random() - 0.5) * sh * 0.4, cam.ty + spch * d + (Math.random() - 0.5) * sh * 0.4, cam.tz - Math.sin(cam.yaw) * cp * d);
   if (cam.intro > 0) { cam.intro -= dt; const k = 1 - Math.max(0, cam.intro) / 1.8, e = k * k * (3 - 2 * k); camWant.copy(camera.position); camera.position.lerpVectors(cam.introFrom, camWant, e); }
   camera.lookAt(cam.tx, cam.ty + (P.car ? 0.4 : 0.1), cam.tz);
-  const fov = 62 + (P.car ? Math.min(14, sp * 0.45) : 0);
+  const fov = (settings.fov || 62) + (P.car ? Math.min(14, sp * 0.45) : 0);
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = lerp(camera.fov, fov, dt * 3); camera.updateProjectionMatrix(); }
 }
 
@@ -1331,7 +1334,7 @@ function title() {
   modal(`<div class="logo">KINGDOM<br>STREETS</div><p class="sub">An open-world city where every mission is an act of kindness.</p>
   <ul class="how"><li>⭐ Walk or drive into a <b>gold beam</b> to start a story mission (${MISSIONS.length} to complete) across 9 Bible-city districts</li><li>🙏 Help people with a <b>bubble</b> over their head</li><li>📜 Find 12 <b>hidden scrolls</b> around the city</li><li>🚗 Your <b>blue car</b> is parked outside Kingdom Church. Press 🚕 inside it for Good Neighbour Rides</li>
   ${isTouch ? '<li>👆 Left thumb: move/drive · Right thumb: look around · Big button: act</li>' : '<li>⌨️ <b>Arrow keys</b> move &amp; drive (WASD also works) · E act · Space jump/brake · Shift run · M map · T rides · R radio · H horn · Esc menu · drag the mouse to look around</li>'}</ul>`,
-    [{ label: prog ? 'Continue' : 'Play', fn: () => { playing = true; audio.init(); document.body.classList.add('playing'); try { cv.tabIndex = 0; cv.focus({ preventScroll: true }); } catch (e) { } if (!S.look) setTimeout(() => openCreator(true), 1900); } }, ...(prog ? [{ label: 'New game', ghost: true, keep: true, fn: confirmNew }] : [])], { cls: 'title' });
+    [{ label: prog ? 'Continue' : 'Play', fn: () => { playing = true; audio.init(); document.body.classList.add('playing'); applySettings(); spawnPet(); if (S.look) dailyGift(); try { cv.tabIndex = 0; cv.focus({ preventScroll: true }); } catch (e) { } if (!S.look) setTimeout(() => openCreator(true), 1900); } }, ...(prog ? [{ label: 'New game', ghost: true, keep: true, fn: confirmNew }] : [])], { cls: 'title' });
 }
 function confirmNew() { modal('<h2>Start a new game?</h2><p>Your Grace, missions and scrolls will be reset.</p>', [{ label: 'Yes, start over', fn: () => { store.set('ks-save', null); location.reload(); } }, { label: 'Cancel', ghost: true, keep: true, fn: () => playing ? pauseMenu() : title() }]); }
 let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
@@ -1344,23 +1347,17 @@ function pauseMenu() {
     <div class="row"><span>Graphics</span><div>${qb}</div></div>
     <div class="row"><span>Time of day</span><div>${tb}</div></div>
     <div class="row"><span>Weather</span><div>${['auto', 'clear', 'rain'].map(q => `<button class="chip${(settings.weather || 'auto') === q ? ' on' : ''}" data-w="${q}">${q}</button>`).join('')}</div></div>
-    <div class="row"><span>Sound</span><div><button class="chip${settings.sound ? ' on' : ''}" id="sndT">${settings.sound ? 'on' : 'off'}</button></div></div>
     <div class="row"><span>Christmas</span><div><button class="chip${XMAS ? ' on' : ''}" id="xmT">${XMAS ? 'on' : 'off'}</button>${XMAS ? `<button class="chip${settings.snow ? ' on' : ''}" id="snT">snow ${settings.snow ? 'on' : 'off'}</button>` : ''}</div></div>
-    <div class="row"><span>Music volume</span><div><input type="range" id="musV" min="0" max="1" step="0.05" value="${settings.music}" aria-label="Music volume"></div></div>
-    <div class="row"><span>Music on foot</span><div><button class="chip${settings.footMusic ? ' on' : ''}" id="footT">${settings.footMusic ? 'on' : 'off'}</button></div></div>
     <div class="row"><span>Car radio</span><div>${STATIONS.map(st => `<button class="chip${audio.station === st.id ? ' on' : ''}" data-st="${st.id}">${st.id === 'off' ? 'Off' : st.name}</button>`).join('')}</div></div>
     <p class="small">${installEvt ? '<button class="chip on" id="inst">Install as app</button>' : ios ? 'To install: tap Share, then “Add to Home Screen”.' : 'Tip: use your browser’s “Install app” option to add Kingdom Streets to your home screen.'}</p>`,
-    [{ label: 'Resume' }, { label: '⭐ Missions', ghost: true, keep: true, fn: missionsMenu }, { label: '🏆 Achievements', ghost: true, keep: true, fn: achMenu }, { label: '📷 Photo mode', ghost: true, keep: true, fn: openPhoto }, { label: '🎨 Garage', ghost: true, keep: true, fn: openGarage }, { label: '🍇 Fruit of the Spirit', ghost: true, keep: true, fn: fruitMenu }, { label: '📅 Daily', ghost: true, keep: true, fn: dailyMenu }, { label: '📜 Scroll journal', ghost: true, keep: true, fn: journalMenu }, { label: '🌐 Play online', ghost: true, keep: true, fn: onlineMenu }, { label: '👤 Edit character', ghost: true, keep: true, fn: () => { closeModal(); openCreator(false); } }, { label: 'New game', ghost: true, keep: true, fn: confirmNew }], { cls: 'menu' });
+    [{ label: 'Resume' }, { label: '⚙️ Settings', ghost: true, keep: true, fn: settingsMenu }, { label: '⭐ Missions', ghost: true, keep: true, fn: missionsMenu }, { label: '🎣 Fish journal', ghost: true, keep: true, fn: fishMenu }, { label: '🏆 Achievements', ghost: true, keep: true, fn: achMenu }, { label: '📷 Photo mode', ghost: true, keep: true, fn: openPhoto }, { label: '🎨 Garage', ghost: true, keep: true, fn: openGarage }, { label: '🍇 Fruit of the Spirit', ghost: true, keep: true, fn: fruitMenu }, { label: '📅 Daily', ghost: true, keep: true, fn: dailyMenu }, { label: '📜 Scroll journal', ghost: true, keep: true, fn: journalMenu }, { label: '🌐 Play online', ghost: true, keep: true, fn: onlineMenu }, { label: '👤 Edit character', ghost: true, keep: true, fn: () => { closeModal(); openCreator(false); } }, { label: 'New game', ghost: true, keep: true, fn: confirmNew }], { cls: 'menu' });
   const card = $('card');
   card.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { if (settings.quality === b.dataset.q) return; settings.quality = b.dataset.q; store.set('ks-settings', settings); saveGame(); location.reload(); });
   card.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { settings.time = b.dataset.t; store.set('ks-settings', settings); if (settings.time === 'day') hour = 11; if (settings.time === 'night') hour = 22; pauseMenu(); });
   card.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { settings.weather = b.dataset.w; store.set('ks-settings', settings); weather.setMode(settings.weather); pauseMenu(); });
-  $('sndT').onclick = () => { settings.sound = !settings.sound; audio.setMuted(!settings.sound); store.set('ks-settings', settings); pauseMenu(); };
   card.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { audio.station = b.dataset.st; audio.radioOn = audio.station !== 'off'; settings.station = audio.station; store.set('ks-settings', settings); pauseMenu(); });
   $('xmT').onclick = () => { settings.xmas = !XMAS; store.set('ks-settings', settings); saveGame(); location.reload(); };
   const snT = $('snT'); if (snT) snT.onclick = () => { settings.snow = !settings.snow; store.set('ks-settings', settings); pauseMenu(); };
-  $('musV').oninput = e => { settings.music = +e.target.value; audio.setMusicVol(settings.music); store.set('ks-settings', settings); };
-  $('footT').onclick = () => { settings.footMusic = !settings.footMusic; audio.footMusic = settings.footMusic; store.set('ks-settings', settings); pauseMenu(); };
   const ib = $('inst'); if (ib) ib.onclick = async () => { installEvt.prompt(); installEvt = null; };
 }
 /* ---------------- garage ---------------- */
@@ -1482,7 +1479,7 @@ function renderQuick() {
 }
 let myBubble = null, myBubbleT = 0;
 function sayMine(text) { if (myBubble) P.model.remove(myBubble); myBubble = makeLabel(text, 0.5, { bg: 'rgba(255,255,255,.95)', fg: '#1b1b1b' }); myBubble.position.y = 2.9; P.model.add(myBubble); clearTimeout(myBubbleT); myBubbleT = setTimeout(() => { if (myBubble) { P.model.remove(myBubble); myBubble = null; } }, 5000); }
-function doEmote(id) { myEmote = id; emoteT = 3; if (id === 'jump' && !P.car && P.y <= 0.001) P.vy = 5.2; online.emote(id); }
+function doEmote(id) { myEmote = id; emoteT = id === 'dance' || id === 'sit' ? 30 : 3; if (id === 'jump' && !P.car && P.y <= 0.001) P.vy = 5.2; online.emote(id); }
 $('chatBtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); toggleQuick(); });
 $('onlinePill').addEventListener('click', () => onlineMenu());
 function onlineMenu() {
@@ -1652,6 +1649,143 @@ function updateChurch() {
   if (near && count > 0) S.worship = true;
   atChurch = near;
 }
+/* ---------------- settings ---------------- */
+function applySettings() {
+  audio.setMaster(settings.master ?? 1); document.body.classList.toggle('lefty', !!settings.lefty);
+  document.body.classList.toggle('bigtext', settings.text === 'large'); document.body.classList.toggle('hugetext', settings.text === 'xl');
+  document.body.classList.toggle('bigbtn', !!settings.bigButtons); $('fps').classList.toggle('hide', !settings.fps);
+}
+function settingsMenu() {
+  const chip = (id, on, label) => `<button class="chip${on ? ' on' : ''}" id="${id}">${label ?? (on ? 'on' : 'off')}</button>`;
+  const sel = (key, opts, cur) => opts.map(([v, l]) => `<button class="chip${cur === v ? ' on' : ''}" data-set="${key}" data-v="${v}">${l}</button>`).join('');
+  modal(`<h2>⚙️ Settings</h2>
+    <h3 class="sub">Sound</h3>
+    <div class="row"><span>Sound</span><div>${chip('sSnd', settings.sound)}</div></div>
+    <div class="row"><span>Master volume</span><div><input type="range" id="sMas" min="0" max="1" step="0.05" value="${settings.master ?? 1}" aria-label="Master volume"></div></div>
+    <div class="row"><span>Music volume</span><div><input type="range" id="sMus" min="0" max="1" step="0.05" value="${settings.music}" aria-label="Music volume"></div></div>
+    <div class="row"><span>Music on foot</span><div>${chip('sFoot', settings.footMusic)}</div></div>
+    <h3 class="sub">Camera &amp; controls</h3>
+    <div class="row"><span>Look sensitivity</span><div><input type="range" id="sSens" min="0.4" max="2" step="0.1" value="${settings.sens || 1}" aria-label="Look sensitivity"></div></div>
+    <div class="row"><span>Field of view</span><div><input type="range" id="sFov" min="50" max="80" step="1" value="${settings.fov || 62}" aria-label="Field of view"></div></div>
+    <div class="row"><span>Invert up/down look</span><div>${chip('sInv', !!settings.invert)}</div></div>
+    <div class="row"><span>Camera shake</span><div>${chip('sShk', settings.shake !== false)}</div></div>
+    <div class="row"><span>Left-handed touch controls</span><div>${chip('sLefty', !!settings.lefty)}</div></div>
+    <div class="row"><span>Bigger buttons</span><div>${chip('sBig', !!settings.bigButtons)}</div></div>
+    <div class="row"><span>Auto-drive button 🧭</span><div>${chip('sAuto', settings.autoDrive !== false)}</div></div>
+    <h3 class="sub">Display</h3>
+    <div class="row"><span>Text size</span><div>${sel('text', [['normal', 'Normal'], ['large', 'Large'], ['xl', 'Extra large']], settings.text || 'normal')}</div></div>
+    <div class="row"><span>Show FPS</span><div>${chip('sFps', !!settings.fps)}</div></div>
+    <p class="small">Your progress saves automatically on this device.</p>`, [{ label: 'Back to menu', ghost: true, keep: true, fn: pauseMenu }, { label: 'Done' }], { cls: 'menu' });
+  const save = () => { store.set('ks-settings', settings); applySettings(); };
+  const tog = (id, fn) => $(id).onclick = () => { fn(); save(); settingsMenu(); };
+  tog('sSnd', () => { settings.sound = !settings.sound; audio.setMuted(!settings.sound); });
+  tog('sFoot', () => { settings.footMusic = !settings.footMusic; audio.footMusic = settings.footMusic; });
+  tog('sInv', () => settings.invert = !settings.invert); tog('sShk', () => settings.shake = settings.shake === false);
+  tog('sLefty', () => settings.lefty = !settings.lefty); tog('sBig', () => settings.bigButtons = !settings.bigButtons);
+  tog('sAuto', () => settings.autoDrive = settings.autoDrive === false); tog('sFps', () => settings.fps = !settings.fps);
+  $('sMas').oninput = e => { settings.master = +e.target.value; save(); };
+  $('sMus').oninput = e => { settings.music = +e.target.value; audio.setMusicVol(settings.music); save(); };
+  $('sSens').oninput = e => { settings.sens = +e.target.value; save(); };
+  $('sFov').oninput = e => { settings.fov = +e.target.value; save(); };
+  $('card').querySelectorAll('[data-set]').forEach(b => b.onclick = () => { settings[b.dataset.set] = b.dataset.v; save(); settingsMenu(); });
+}
+/* ---------------- auto-drive (follows the GPS route) ---------------- */
+let autopilot = false;
+function toggleAuto(force) {
+  const ob = objective();
+  autopilot = force !== undefined ? force : !autopilot;
+  if (autopilot && (!P.car || P.car.boat || !ob || !ob.tgt)) { autopilot = false; toast(P.car ? 'Set a GPS target first (mission, waypoint or ride).' : 'Get in a car to use auto-drive.'); }
+  else toast(autopilot ? '🧭 Auto-drive on. Steer or brake to take over.' : '🧭 Auto-drive off', 2200);
+  $('autoBtn').classList.toggle('on', autopilot);
+}
+function autoInput(iv) {
+  if (!autopilot) return iv;
+  if (Math.abs(iv.x) > 0.2 || Math.abs(iv.y) > 0.2 || iv.brake) { toggleAuto(false); return iv; }
+  const ob = objective(), rp = ob && ob.tgt ? routeFor(ob) : null, c = P.car;
+  if (!rp || !c || c.boat) { toggleAuto(false); return iv; }
+  if (dist(P, ob.tgt) < 9) { toggleAuto(false); return { x: 0, y: 0, brake: true }; }
+  // aim at the route point ~10 m ahead of the nearest one
+  let bi = 0, bd = 1e9; for (let i = 0; i < rp.length; i++) { const d = dist(rp[i], c); if (d < bd) { bd = d; bi = i; } }
+  let aim = rp[Math.min(rp.length - 1, bi + 1)], acc = 0; for (let i = bi; i < rp.length - 1; i++) { acc += dist(rp[i], rp[i + 1]); aim = rp[i + 1]; if (acc > 10 && dist(aim, c) > 8) break; }
+  const want = Math.atan2(aim.z - c.z, aim.x - c.x), da = angDiff(want, c.a), fwd = c.vx * Math.cos(c.a) + c.vz * Math.sin(c.a);
+  const target = Math.abs(da) > 0.6 ? 5 : dist(P, ob.tgt) < 30 ? 7 : 13;
+  return { x: clamp(da * 2.2, -1, 1), y: fwd < target ? -1 : fwd > target + 2 ? 0.7 : 0, brake: false, run: false };
+}
+/* ---------------- emote wheel ---------------- */
+function toggleEmotes(force) { const el = $('emoWheel'), show = force !== undefined ? force : el.classList.contains('hide'); el.classList.toggle('hide', !show); if (show) el.innerHTML = EMOTES.map(e => `<button class="qp em" data-me="${e.id}">${e.e}<small>${e.n}</small></button>`).join(''); el.querySelectorAll('[data-me]').forEach(b => b.onclick = () => { doEmote(b.dataset.me); toggleEmotes(false); }); }
+/* ---------------- pet companion ---------------- */
+const PET_NAMES = ['Buddy', 'Shiloh', 'Joy', 'Barnabas', 'Grace', 'Pip', 'Hope', 'Toby'];
+let pet = null;
+function spawnPet() { if (pet) { scene.remove(pet.m); pet = null; } if (!S.pet) return; const m = makeDog(S.pet.col); const lab = makeLabel('🐶 ' + S.pet.name, 0.35); lab.position.y = 1.1; m.add(lab); scene.add(m); pet = { m, x: P.x + 1.5, z: P.z + 1, a: 0, sp: 0 }; }
+function adoptMenu() {
+  const cols = ['#8b5a2b', '#e8d4a8', '#2b2b2b', '#c68642', '#f4f1ea', '#7a7a7a'];
+  let pc = S.pet ? S.pet.col : cols[0], pn = S.pet ? S.pet.name : pick(PET_NAMES);
+  const render = () => { modal(`<h2>🐶 Adopt a puppy</h2><p>Noah has puppies who need a loving home. Your puppy will follow you everywhere, ride in your car and sail in your boat.</p>
+    <div class="grp"><span>Colour</span><div class="sws">${cols.map(c => `<button class="sw${pc === c ? ' on' : ''}" data-pc="${c}" style="background:${c}" aria-label="puppy colour ${c}"></button>`).join('')}</div></div>
+    <div class="grp"><span>Name</span><div>${PET_NAMES.map(n => `<button class="chip${pn === n ? ' on' : ''}" data-pn="${n}">${n}</button>`).join('')}</div></div>`,
+    [{ label: S.pet ? 'Save' : 'Adopt!', fn: () => { const first = !S.pet; S.pet = { col: pc, name: pn }; saveGame(); spawnPet(); if (first) { verseCard('A righteous man regards the life of his animal.', 'Proverbs 12:10', 5000); vfx.confetti(P.x, P.z); } } }, ...(S.pet ? [{ label: 'Leave puppy with Noah', ghost: true, fn: () => { S.pet = null; saveGame(); spawnPet(); } }] : []), { label: 'Not now', ghost: true }]);
+    $('card').querySelectorAll('[data-pc]').forEach(b => b.onclick = () => { pc = b.dataset.pc; render(); }); $('card').querySelectorAll('[data-pn]').forEach(b => b.onclick = () => { pn = b.dataset.pn; render(); }); };
+  render();
+}
+function updatePet(dt, t) {
+  if (!pet) return; const m = pet.m, u = m.userData;
+  if (P.car && !P.car.boat) { m.visible = false; pet.x = P.x; pet.z = P.z; return; }
+  if (P.car && P.car.boat) { const c = P.car, co = Math.cos(c.a), sn = Math.sin(c.a); m.visible = true; m.position.set(c.x + co * 2.6, c.m.position.y + 0.45, c.z + sn * 2.6); m.rotation.y = -c.a; pet.x = m.position.x; pet.z = m.position.z; u.tail.rotation.x = Math.sin(t * 12) * 0.6; return; }
+  m.visible = true; const d = dist(pet, P); pet.sp = 0;
+  if (d > 30) { pet.x = P.x - Math.cos(P.a) * 1.5; pet.z = P.z - Math.sin(P.a) * 1.5; }
+  else if (d > 1.8) { pet.a = Math.atan2(P.z - pet.z, P.x - pet.x); const sp = Math.min(9, d * 2.2); const nx = pet.x + Math.cos(pet.a) * sp * dt, nz = pet.z + Math.sin(pet.a) * sp * dt; if (!blocked(nx, nz, 0.25) || P.onWater) { pet.x = nx; pet.z = nz; } else { pet.x += Math.cos(pet.a) * sp * dt * 0.5; pet.z += Math.sin(pet.a) * sp * dt * 0.5; } pet.sp = sp; }
+  u.phase += dt * (2 + pet.sp * 6); m.position.set(pet.x, P.onWater && d < 4 ? 0.1 : 0.18, pet.z); m.rotation.y = -pet.a; u.body.position.y = 0.36 + Math.abs(Math.sin(u.phase)) * (pet.sp ? 0.05 : 0.01); u.tail.rotation.x = Math.sin(t * (pet.sp ? 8 : 14)) * 0.6;
+  u.legs.forEach((l, i) => l.rotation.z = pet.sp ? Math.sin(u.phase + (i % 2 ? 0 : Math.PI) + (i > 1 ? Math.PI : 0)) * 0.6 : 0);
+}
+/* ---------------- fishing (pier end or from your boat) ---------------- */
+const FISH = [
+  { id: 'tilapia', n: "St. Peter's fish (tilapia)", e: '🐟', w: [0.3, 1.2], r: 40 }, { id: 'sardine', n: 'Kinneret sardine', e: '🐟', w: [0.05, 0.15], r: 30 },
+  { id: 'carp', n: 'Common carp', e: '🐠', w: [1, 6], r: 14 }, { id: 'catfish', n: 'Catfish', e: '🐡', w: [2, 9], r: 9 },
+  { id: 'barbel', n: 'Galilee barbel', e: '🐠', w: [1, 4], r: 5 }, { id: 'golden', n: 'Golden musht ✨', e: '🌟', w: [1.5, 3], r: 1.5 },
+  { id: 'boot', n: 'An old sandal', e: '🩴', w: [0.4, 0.4], r: 3 },
+];
+const fishing = { on: false, t: 0, bite: 0, bob: null, line: null };
+{ const bob = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshStandardMaterial({ color: '#e63946', roughness: 0.4 })); bob.visible = false; scene.add(bob); fishing.bob = bob;
+  const lg = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]); fishing.line = new THREE.Line(lg, new THREE.LineBasicMaterial({ color: '#f0f0f0', transparent: true, opacity: 0.7 })); fishing.line.visible = false; fishing.line.frustumCulled = false; scene.add(fishing.line); }
+const canFishHere = () => !M || !['net', 'storm', 'water'].includes(M.def.id) ? ((P.car && P.car.boat && Math.abs(P.speed) < 1.5) || (!P.car && onPier(P.x, P.z) && P.z > PIER.z1 - 12)) : false;
+function startFishing() {
+  fishing.on = true; fishing.t = 2 + Math.random() * 5; fishing.bite = 0;
+  const a = P.car ? P.car.a + Math.PI / 2 : P.a, r = P.car ? 4 : 6; fishing.bx = P.x + Math.cos(a) * r; fishing.bz = P.z + Math.sin(a) * r;
+  if (!inSea(fishing.bx, fishing.bz)) { fishing.bx = P.x + Math.cos(P.a) * r; fishing.bz = P.z + Math.sin(P.a) * r; }
+  fishing.bob.visible = fishing.line.visible = true; SEAW.foam(fishing.bx, fishing.bz, 0.2, 1.5, 1); audio.noise(0.25, 2000, 0.06, 'bandpass'); toast('🎣 Line cast… wait for a bite, then press quickly!', 2200);
+}
+function stopFishing() { fishing.on = false; fishing.bob.visible = fishing.line.visible = false; }
+function reelIn() {
+  if (fishing.bite <= 0) { toast('Too early! Wait for the float to dip. 🎣', 1500); stopFishing(); return; }
+  const tot = FISH.reduce((a, f) => a + f.r, 0); let k = Math.random() * tot, f = FISH[0]; for (const x of FISH) { k -= x.r; if (k <= 0) { f = x; break; } }
+  const w = +(f.w[0] + Math.random() * (f.w[1] - f.w[0])).toFixed(2); S.fish = S.fish || {}; const rec = S.fish[f.id] || { n: 0, best: 0 }; const pb = w > rec.best; rec.n++; rec.best = Math.max(rec.best, w); S.fish[f.id] = rec; S.fishTotal = (S.fishTotal || 0) + 1;
+  stopFishing(); audio.pickup(); vfx.sparkle(fishing.bx, 0.6, fishing.bz, f.id === 'golden' ? '#ffd46b' : '#bfe9ff', f.id === 'golden' ? 40 : 14); SEAW.foam(fishing.bx, fishing.bz, 0.4, 2, 1.2);
+  if (f.id !== 'boot') addGrace(f.id === 'golden' ? 25 : 2, P); dailyEvent('deed');
+  toast(`${f.e} ${f.n}${f.id === 'boot' ? '' : ` · ${w} kg`}${pb && rec.n > 1 ? ' · new personal best!' : rec.n === 1 ? ' · new species!' : ''}`, 3500); saveGame();
+}
+function updateFishing(dt, t) {
+  if (!fishing.on) return;
+  if (!canFishHere()) { stopFishing(); return; }
+  fishing.t -= dt; if (fishing.t <= 0 && fishing.bite <= 0) { fishing.bite = 0.9 + (has('patience') ? 0.6 : 0); audio.tone(980, 0.12, 'triangle', 0.08); floatAt(P, '❗ Bite!'); SEAW.foam(fishing.bx, fishing.bz, 0.2, 1.2, 0.6); }
+  if (fishing.bite > 0) { fishing.bite -= dt; if (fishing.bite <= 0) { toast('It got away… 🐟 Try again!', 1600); stopFishing(); return; } }
+  const dip = fishing.bite > 0 ? -0.12 + Math.sin(t * 30) * 0.05 : Math.sin(t * 2) * 0.03;
+  fishing.bob.position.set(fishing.bx, 0.12 + dip + waveY(fishing.bx, fishing.bz, t, weather.rain), fishing.bz);
+  const hx = P.car ? P.car.x : P.x + Math.cos(P.a) * 0.5, hz = P.car ? P.car.z : P.z + Math.sin(P.a) * 0.5, p = fishing.line.geometry.attributes.position;
+  p.setXYZ(0, hx, P.car ? 2.4 : 2.2, hz); p.setXYZ(1, fishing.bob.position.x, fishing.bob.position.y, fishing.bob.position.z); p.needsUpdate = true;
+}
+function fishMenu() {
+  S.fish = S.fish || {};
+  const rows = FISH.map(f => { const r = S.fish[f.id]; return `<div class="ach${r ? ' got' : ''}"><i>${r ? f.e : '❔'}</i><div><b>${r ? f.n : '???'}</b><span>${r ? `Caught ${r.n} · best ${r.best} kg` : 'Not caught yet'}</span></div></div>`; }).join('');
+  modal(`<h2>🎣 Fish journal</h2><p class="small">Fish from the end of the pier or from your boat (stopped). Wait for the float to dip, then press the action button fast. ${S.fishTotal || 0} caught so far.</p><div class="achs">${rows}</div>`, [{ label: 'Back to menu', ghost: true, keep: true, fn: pauseMenu }, { label: 'Close' }], { cls: 'menu' });
+}
+/* ---------------- daily gift (log-in streak) ---------------- */
+function dailyGift() {
+  const today = new Date().toISOString().slice(0, 10), y = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+  if (S.giftDay === today) return;
+  S.giftStreak = S.giftDay === y ? (S.giftStreak || 0) + 1 : 1; S.giftDay = today; const g = 10 * Math.min(7, S.giftStreak); S.grace += g; saveGame();
+  const days = [1, 2, 3, 4, 5, 6, 7].map(d => `<span class="gd${d <= Math.min(7, S.giftStreak) ? ' got' : ''}">Day ${d}<b>+${d * 10}</b></span>`).join('');
+  setTimeout(() => modal(`<h2>🎁 Daily gift</h2><p>Welcome back! Day ${S.giftStreak} in a row: <b>+${g} Grace</b>.</p><div class="gifts">${days}</div><blockquote>“This is the day that the LORD has made. We will rejoice and be glad in it!”<cite>Psalm 118:24 (WEB)</cite></blockquote>`, [{ label: 'Thank you!' }]), 1200);
+}
 /* ---------------- missions menu ---------------- */
 function missionsMenu() {
   const rows = MISSIONS.map(m => {
@@ -1686,10 +1820,13 @@ const ACH = [
   { id: 'worship', e: '⛪', n: 'Gather Together', d: 'Visit church with people you’ve helped', c: () => !!S.worship },
   { id: 'sailor', e: '⛵', n: 'Fishers of Men', d: 'Finish all three Sea of Galilee missions', c: () => ['net', 'storm', 'water'].every(id => done.has(id)) },
   { id: 'faithwalk', e: '🌊', n: 'Walk by Faith', d: 'Unlock walking on water', c: () => !!S.waterWalk },
+  { id: 'fish10', e: '🎣', n: 'Gone Fishing', d: 'Catch 10 fish', c: () => (S.fishTotal || 0) >= 10 },
+  { id: 'golden', e: '🌟', n: 'Golden Catch', d: 'Catch the legendary golden musht', c: () => !!(S.fish && S.fish.golden) },
+  { id: 'pet', e: '🐶', n: 'Best Friend', d: 'Adopt a puppy', c: () => !!S.pet },
   { id: 'photo', e: '📸', n: 'Picture This', d: 'Save a photo in photo mode', c: () => (S.photos || 0) >= 1 },
   { id: 'friend', e: '🤝', n: 'Fellowship', d: 'Play online with someone else', c: () => online.state === 'online' && online.players.size > 0 },
 ];
-let achT = 0, gLast = S.grace;
+let achT = 0, gLast = S.grace; const fpsMeter = { n: 0, t: 0 };
 function checkAch(dt) {
   if (S.gTotal == null) S.gTotal = S.grace + FRUITS.filter(f => has(f.id)).reduce((a, f) => a + f.cost, 0);
   if (S.grace > gLast) S.gTotal += S.grace - gLast; gLast = S.grace;
@@ -1730,7 +1867,10 @@ function frame(now) {
   night = updateSky(Wd, scene, hour, center);
   weather.update(playing && !paused ? dt : 0, camera.position, { snow: XMAS && settings.snow, inCar: !!P.car, audio: playing ? audio : null });
   weather.apply(scene, night, center, Wd.sun.position.clone().sub(Wd.sun.target.position).normalize());
-  WALL.update(dt);
+  WALL.update(dt); updatePet(dt, t); updateFishing(dt, t);
+  if (settings.fps) { fpsMeter.n++; fpsMeter.t += dt; if (fpsMeter.t > 0.5) { $("fps").textContent = Math.round(fpsMeter.n / fpsMeter.t) + " FPS"; fpsMeter.n = 0; fpsMeter.t = 0; } }
+  $('autoBtn').classList.toggle('hide', !(playing && P.car && !P.car.boat && settings.autoDrive !== false));
+  $('emoBtn').classList.toggle('hide', !(playing && !P.car));
   SEAW.update(dt, t, night, weather.rain); for (const o of ORBS) if (o.s.visible) o.s.position.y = 1.2 + Math.sin(t * 3 + o.x) * 0.2;
   { const fe = $('faith'); const show = playing && !P.car && (P.onWater || P.faith < 99) && (S.waterWalk || waterMission); fe.classList.toggle('hide', !show); if (show) { fe.firstElementChild.style.width = P.faith + '%'; fe.classList.toggle('low', P.faith < 30); } }
   if (weather.justRainbow) { weather.justRainbow = false; if (playing && night < 0.3) setTimeout(() => verseCard('I set my rainbow in the cloud, and it will be a sign of a covenant between me and the earth.', 'Genesis 9:13', 7000), 1500); }
@@ -1752,4 +1892,4 @@ $('loading').remove();
 title();
 requestAnimationFrame(frame);
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !location.hostname.endsWith('claude.ai') && !location.hostname.includes('claudeusercontent')) navigator.serviceWorker.register('sw.js').catch(() => { });
-window.__ks = { P, cars, peds, NPC, MISSIONS, startMission, S, get M() { return M; }, keys, sim(sec) { for (let i = 0; i < sec * 60; i++) update(1 / 60, i / 60); syncVisuals(1 / 60, 0); updateCamera(1); }, act() { actionQ = true; update(1 / 60, 0); }, enterCar, exitCar, objective, missionsMenu, DISC, harbourBoat, thomasBoat, SWIMMERS, SHOAL, PIER_END, SEAW, ORBS, get waterMission() { return waterMission; }, openGarage, openPhoto, closePhoto, myCar, renderer, get photo() { return photo; }, weather, COIN, WALL, ANIMALS, achMenu, ACH, candidate, endCine, get cine() { return cine; }, curStep, coachCar, ambCar, npcs, done, DOORS, get paused() { return paused; } };
+window.__ks = { P, cars, peds, NPC, MISSIONS, startMission, S, get M() { return M; }, keys, sim(sec) { for (let i = 0; i < sec * 60; i++) update(1 / 60, i / 60); syncVisuals(1 / 60, 0); updateCamera(1); }, act() { actionQ = true; update(1 / 60, 0); }, enterCar, exitCar, objective, missionsMenu, settingsMenu, toggleAuto, adoptMenu, startFishing, reelIn, fishing, get pet() { return pet; }, get autopilot() { return autopilot; }, DISC, harbourBoat, thomasBoat, SWIMMERS, SHOAL, PIER_END, SEAW, ORBS, get waterMission() { return waterMission; }, openGarage, openPhoto, closePhoto, myCar, renderer, get photo() { return photo; }, weather, COIN, WALL, ANIMALS, achMenu, ACH, candidate, endCine, get cine() { return cine; }, curStep, coachCar, ambCar, npcs, done, DOORS, get paused() { return paused; } };

@@ -62,6 +62,20 @@ body.photo #stats,body.photo #obj,body.photo #radarWrap,body.photo #menuBtn,body
 #faith i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#ffd46b,#fff4c2);transition:width .15s}
 #faith span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:800 11px Nunito,sans-serif;letter-spacing:.2em;color:#3a2a00}
 #faith.low{animation:fl .5s infinite alternate}#faith.low i{background:linear-gradient(90deg,#e63946,#ffb4a2)}@keyframes fl{to{border-color:#e63946}}
+#autoBtn{right:max(30px,env(safe-area-inset-right));bottom:max(206px,calc(env(safe-area-inset-bottom) + 206px));width:58px;height:58px;font-size:24px}
+#autoBtn.on{background:radial-gradient(circle at 40% 30%,#5ec8ff,#1d3557);border-color:#5ec8ff}
+#emoBtn{right:max(30px,env(safe-area-inset-right));bottom:max(140px,calc(env(safe-area-inset-bottom) + 140px));width:58px;height:58px;font-size:26px}
+body:not(.touch) #emoBtn{bottom:max(280px,env(safe-area-inset-bottom))}body:not(.touch) #autoBtn{bottom:max(170px,env(safe-area-inset-bottom));right:max(130px,env(safe-area-inset-right))}
+#emoWheel{position:fixed;right:max(100px,calc(env(safe-area-inset-right) + 100px));bottom:max(140px,calc(env(safe-area-inset-bottom) + 140px));display:grid;grid-template-columns:repeat(4,64px);gap:8px;padding:10px;border-radius:18px;background:rgba(10,12,8,.82);border:1px solid rgba(255,212,107,.4);z-index:12}
+#emoWheel .qp{font-size:26px;display:flex;flex-direction:column;align-items:center;justify-content:center;height:64px;padding:2px}#emoWheel small{font-size:10px;font-weight:800}
+#fps{position:fixed;left:50%;top:6px;transform:translateX(-50%);font:800 12px Nunito,sans-serif;color:#9f9;background:rgba(0,0,0,.5);padding:2px 8px;border-radius:8px;z-index:20;pointer-events:none}
+h3.sub{margin:14px 0 4px;font:800 12px Nunito,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#ffd46b}
+.gifts{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:10px 0}.gd{display:flex;flex-direction:column;align-items:center;padding:6px 8px;border-radius:10px;background:rgba(255,255,255,.06);font-size:11px;opacity:.5}.gd.got{opacity:1;background:rgba(255,212,107,.18);border:1px solid #ffd46b}.gd b{font-size:13px}
+body.lefty #act,body.lefty #brake,body.lefty #horn,body.lefty #jump,body.lefty #rides,body.lefty #autoBtn,body.lefty #emoBtn{right:auto!important}
+body.lefty #act{left:max(24px,env(safe-area-inset-left))}body.lefty #brake,body.lefty #jump{left:max(132px,calc(env(safe-area-inset-left) + 132px))}body.lefty #horn,body.lefty #autoBtn,body.lefty #emoBtn{left:max(30px,env(safe-area-inset-left))}body.lefty #rides{left:max(100px,calc(env(safe-area-inset-left) + 100px))}
+body.lefty #joyHint{left:auto;right:max(28px,env(safe-area-inset-right))}body.lefty #emoWheel{right:auto;left:max(100px,calc(env(safe-area-inset-left) + 100px))}
+body.bigbtn .cbtn{transform:scale(1.22);transform-origin:center}
+body.bigtext #obj,body.bigtext #toast,body.bigtext #subtitle,body.bigtext #dialog,body.bigtext #card{zoom:1.18}body.hugetext #obj,body.hugetext #toast,body.hugetext #subtitle,body.hugetext #dialog,body.hugetext #card{zoom:1.38}
 #toast{position:fixed;left:50%;bottom:max(150px,calc(env(safe-area-inset-bottom) + 150px));transform:translateX(-50%);max-width:min(560px,88vw);text-align:center;font-weight:800;font-size:15px;opacity:0;transition:opacity .3s;pointer-events:none}
 #toast.on{opacity:1}
 #banner{position:fixed;left:0;right:0;top:30%;text-align:center;pointer-events:none;opacity:0;transform:scale(.9);transition:opacity .35s,transform .35s}
@@ -255,6 +269,10 @@ body.cine #chatBtn,body.cine #chatlog,body.cine #onlinePill,body.creating #chatB
 <button id="jump" class="cbtn hide">JUMP</button>
 <button id="rides" class="cbtn hide" aria-label="Good Neighbour Rides">🚕</button>
 <button id="chatBtn" class="cbtn hide" aria-label="Quick chat">💬</button>
+<button id="autoBtn" class="cbtn hide" aria-label="Auto-drive to GPS">🧭</button>
+<button id="emoBtn" class="cbtn hide" aria-label="Emotes">😊</button>
+<div id="emoWheel" class="hide"></div>
+<div id="fps" class="hide">-- FPS</div>
 <div id="chatlog" class="hide"></div>
 <div id="quick" class="hide"></div>
 

@@ -6,7 +6,7 @@ export class Audio {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
     try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
     const c = this.ctx;
-    this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : 0.8; this.master.connect(c.destination);
+    this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : 0.8 * (this.vol ?? 1); this.master.connect(c.destination);
     // engine
     this.eGain = c.createGain(); this.eGain.gain.value = 0;
     this.eFilter = c.createBiquadFilter(); this.eFilter.type = 'lowpass'; this.eFilter.frequency.value = 500;
@@ -50,7 +50,8 @@ export class Audio {
   }
   rain(k, inCar) { if (!this.ctx) return; const t = this.ctx.currentTime; this.rainG.gain.setTargetAtTime(k * (inCar ? 0.05 : 0.09), t, 0.4); this.rainLoG.gain.setTargetAtTime(k * (inCar ? 0.09 : 0.05), t, 0.4); }
   thunder(dist = 1) { if (!this.ctx) return; const d = 0.15 + dist * 1.2; this.noise(2.6, 90, 0.55 / (0.6 + dist), 'lowpass', d); this.noise(1.2, 160, 0.3 / (0.6 + dist), 'lowpass', d + 0.05); this.noise(0.4, 900, 0.12 / (0.6 + dist), 'bandpass', d); }
-  setMuted(m) { this.muted = m; if (this.master) this.master.gain.value = m ? 0 : 0.8; }
+  setMuted(m) { this.muted = m; if (this.master) this.master.gain.value = m ? 0 : 0.8 * (this.vol ?? 1); }
+  setMaster(v) { this.vol = v; if (this.master && !this.muted) this.master.gain.value = 0.8 * v; }
   engine(inCar, speed, throttle) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, s = Math.abs(speed);

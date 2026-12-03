@@ -27,7 +27,14 @@ Works on phones, tablets, PCs and Macs. Add it to your home screen to install it
 - **👥 A busier city:** people sit on benches, queue at bus stops, chat in pairs, jog, walk their dogs, shop at the market, relax on the beach and open umbrellas in the rain
 - **👗 Richer characters:** sculpted bodies, detailed painted faces, fabric patterns (ankara, kente, plaid, stripes, floral, dots), hoodies, suits, shirts, jerseys, glasses, watches, earrings, backpacks and 13 hairstyles including locs, cornrows and ponytails
 - **🏙️ Better buildings and cars:** set-back towers, glass-tower fins, cornices, balconies, rooftop water tanks; SUVs and sports cars with window pillars and wheel arches
-- **🏆 21 achievements** with unlock pop-ups
+- **🎣 Fishing:** cast from the end of the pier or from your boat, wait for the float to dip and reel in fast. 7 catches to collect in the Fish journal, including the legendary golden musht
+- **🐶 Pet puppy:** adopt a puppy from Noah, name it and it follows you everywhere, even onto your boat
+- **😊 Emotes:** wave, cheer, pray, dance, clap, sit and jump (X key or the 😊 button), shared with online friends
+- **🧭 Auto-drive:** press G or 🧭 in a car to drive yourself along the GPS route (great for younger players)
+- **🎁 Daily gift:** log in on consecutive days for a growing Grace bonus
+- **⚙️ Settings:** master and music volume, look sensitivity, field of view, invert look, camera shake on/off, left-handed touch controls, bigger buttons, larger text and an FPS counter
+- **🏙️ Shaped buildings:** rounded corners, round glass towers with crowns and spires, and tiled pitched roofs on brick houses
+- **🏆 24 achievements** with unlock pop-ups
 - **🌧️ Weather:** passing rain showers, storms with thunder and lightning, wet shiny roads, slippery driving and a rainbow when the rain stops
 - **🎨 Garage:** repaint your car and change its body style
 - **📷 Photo mode:** free camera, filters and a save button
@@ -60,6 +67,7 @@ Works on phones, tablets, PCs and Macs. Add it to your home screen to install it
 | Online menu · Quick chat | O · Y | ☰ → Play online · 💬 |
 | Rides · Radio station · Horn | T · R · H | 🚕 · Menu · 📯 |
 | Photo mode · Garage | ☰ menu (Space/Enter takes the photo) | ☰ menu |
+| Emotes · Auto-drive | X · G | 😊 · 🧭 |
 | Pause | Esc | ☰ |
 
 ## Online play note
