@@ -1,6 +1,6 @@
 // Kingdom Streets — main game
 import * as THREE from 'three';
-import { WH, districtAt, DISTRICTS, DISTRICT_SUB } from './config.js';
+import { WH, districtAt, DISTRICTS, DISTRICT_SUB, ponds, SHORE_OBST } from './config.js';
 import { makeHuman, disposeHuman, SKIN_TONES, HAIR_COLS, CLOTH_COLS, HAIR_STYLES, OUTFITS, PATTERNS, randomLook } from './human.js';
 import { STATIONS } from './music.js';
 import { buildChristmas, isChristmasSeason } from './season.js';
@@ -216,6 +216,31 @@ const findWalk = (x, z) => { for (let r = 0; r < 6; r++) for (let k = 0; k < 16;
 { const j = findWalk(DOORS.bakery.x + 3, DOORS.bakery.z + 1.5); mkNPC('joseph', 'Joseph', j.x, j.z, { a: Math.PI / 2, look: { look: { body: 'm', outfit: 'robe', robeCol: '#b5179e', hairStyle: 'short', skin: '#c68642', beard: true, beardCol: '#2b1a10', pattern: 'kente' } } }); }
 { const b = findWalk(10.5 * T, 26.5 * T); mkNPC('bart', 'Bartimaeus', b.x, b.z, { a: Math.PI / 2, look: { look: { body: 'm', outfit: 'robe', robeCol: '#8d7b68', hairStyle: 'headcloth', clothCol: '#d8cdb8', skin: '#8d5524', beard: true, beardCol: '#cfcfcf', staff: true, glasses: true } } }); NPC.bart.model.userData.sit = true; }
 const GRAIN = { stops: [], k: 0 };
+/* ---- Gather the Disciples: five friends scattered and in trouble ---- */
+{ const j = findWalk(DOORS.church.x + 3, DOORS.church.z + 2.5); mkNPC('john', 'John', j.x, j.z, { a: -Math.PI / 2, look: { look: { body: 'm', outfit: 'robe', robeCol: '#e63946', hairStyle: 'long', hair: '#4a2c18', skin: '#d9a066', beard: false } } }); }
+const DLOOK = (robe, skin, hs, extra = {}) => ({ look: Object.assign({ body: 'm', outfit: 'robe', robeCol: robe, hairStyle: hs, skin, beard: true, beardCol: '#2b1a10', clothCol: '#efe6d2' }, extra) });
+const pond = ponds[0] || { x: 200, z: 200, w: 16, d: 16 };
+const parkFree = Wd.parkSpots.find(sp => cars.every(c => dist(c, sp) > 5)) || Wd.parkSpots[0];
+const stalled = addCar({ ...parkFree, col: '#e9c46a', type: 'hatch', parked: true, name: 'a broken-down car', hidden: true });
+const LH = SHORE_OBST[0], ISLE = { x: SEA.cx - 120, z: SEA.cz - 8 };
+{ const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(3.2, 1), new THREE.MeshStandardMaterial({ color: '#7d7468', roughness: 1, flatShading: true })); rock.scale.set(1.3, 0.35, 1.1); rock.position.set(ISLE.x, 0.2, ISLE.z); rock.castShadow = rock.receiveShadow = true; scene.add(rock); const palm = new THREE.Mesh(new THREE.ConeGeometry(1.2, 2.4, 7), new THREE.MeshStandardMaterial({ color: '#4f772d', roughness: 0.9, flatShading: true })); palm.position.set(ISLE.x - 1.5, 2.2, ISLE.z - 1); scene.add(palm); }
+const DISC = [
+  { id: 'andrew', name: 'Andrew', at: { x: pond.x + 4.2, z: pond.z + pond.d / 2 }, look: DLOOK('#457b9d', '#c68642', 'short'), where: 'Jordan River Park', label: 'Pull him out 🛟', foot: true, r: 6.5,
+    setup(n) { n.swim = true; }, done: 'Andrew: “I slipped on the wet stones and couldn’t get out. Thank you!”' },
+  { id: 'philip', name: 'Philip', at: { x: SITES.yard.x - 2, z: SITES.yard.z + 2 }, look: DLOOK('#2a9d8f', '#8d5524', 'headcloth'), where: 'the Brickyard', label: 'Lift the bricks 🧱', foot: true, r: 3,
+    setup(n) { n.pose = 'lying'; poseLying(n.model, true); n.model.add(DISC_LOAD); DISC_LOAD.position.set(-0.6, 0.35, 0); DISC_LOAD.visible = true; }, after(n) { poseLying(n.model, false); n.pose = 'stand'; DISC_LOAD.visible = false; }, done: 'Philip: “A stack of bricks fell on my leg! Nothing broken, praise God.”' },
+  { id: 'matthew', name: 'Matthew', at: { x: LH.x, z: LH.z - 4.2 }, look: DLOOK('#6a4c93', '#eab68a', 'fade', { beard: false, glasses: true }), where: 'the lighthouse', label: 'Force the jammed door 🚪', foot: true, r: 3,
+    setup(n) { n.hidden = true; }, after(n) { n.hidden = false; }, done: 'Matthew: “The wind slammed the door and it jammed. I was stuck in there all night!”' },
+  { id: 'nathan', name: 'Nathanael', at: { x: ISLE.x + 0.5, z: ISLE.z }, look: DLOOK('#bc6c25', '#5a3518', 'locs'), where: 'a rock in the lake', label: 'Bring him aboard ⛵', boat: true, r: 8,
+    setup(n) { n.y = 0.85; n.model.userData.wave = true; }, after(n) { n.y = 0; n.model.userData.wave = false; }, done: 'Nathanael: “My boat drifted off in the storm and left me on this rock!”' },
+  { id: 'thad', name: 'Thaddeus', at: { x: parkFree.x + 2.2, z: parkFree.z + 1.6 }, look: DLOOK('#606c38', '#a86b3c', 'cap', { outfit: 'hoodie', top: '#606c38' }), where: 'a smoking car', label: 'Open the stuck car door 🚗', foot: true, r: 3.5,
+    setup(n) { n.hidden = true; stalled.hidden = false; }, after(n) { n.hidden = false; }, done: 'Thaddeus: “The engine died and the doors locked. I couldn’t breathe with all that smoke. Thank you!”' },
+];
+const DISC_LOAD = brickLoad(); DISC_LOAD.visible = false; DISC_LOAD.scale.setScalar(1.6);
+for (const d of DISC) { const n = mkNPC(d.id, d.name, d.at.x, d.at.z, { hidden: true, ...d.look }); d.n = n; d.zone = { x: d.at.x + (Math.random() - 0.5) * 30, z: d.at.z + (Math.random() - 0.5) * 30 }; }
+const discNear = d => dist(P, d.at) < 24;
+function resetDisc() { for (const d of DISC) { const n = d.n; n.hidden = true; n.swim = false; n.y = 0; n.follow = n.riding = false; poseLying(n.model, false); n.pose = 'stand'; n.model.userData.wave = false; d.saved = false; } DISC_LOAD.visible = false; stalled.hidden = true; }
+
 const warmth = d => d < 3 ? 'Burning hot! 🔥🔥' : d < 7 ? 'Hot! 🔥' : d < 12 ? 'Warmer… ♨️' : d < 18 ? 'Warm' : d < 26 ? 'Cool' : 'Cold ❄️';
 
 /* ---------------- scrolls ---------------- */
@@ -492,6 +517,18 @@ const MISSIONS = [
         fail() { toast('Some families are still waiting. Talk to Joseph to try again.', 4000); } },
       { text: 'Return to Joseph at the bakery', dest: () => NPC.joseph, arrive() { vfx.confetti(NPC.joseph.x, NPC.joseph.z); say('Joseph', 'What man meant for evil, God meant for good. Thank you, friend!', 4500); } },
     ] },
+  { id: 'disciples', replay: true, title: 'Gather the Disciples', giver: 'john',
+    talk: [['John', 'Last night’s storm scattered our friends all over the city, and none of them came to prayer this morning.'], ['John', 'Andrew, Philip, Matthew, Nathanael and Thaddeus are all missing. I’m afraid some of them are in trouble.'], ['John', 'I only know roughly where each was heading. Search those areas, listen for cries for help, and rescue them.'], ['John', 'Send them here to the church. Like a shepherd, let’s gather the flock!'], ['You', 'I won’t stop until all five are found.']],
+    verse: 'As a shepherd seeks out his flock in the day that he is among his sheep that are scattered abroad, so I will seek out my sheep.', ref: 'Ezekiel 34:12',
+    start() { resetDisc(); for (const d of DISC) { const n = d.n; n.hidden = false; n.x = d.at.x; n.z = d.at.z; n.a = Math.random() * 6; d.setup(n); } },
+    steps: [
+      { text: () => { const left = DISC.filter(d => !d.saved), k = 5 - left.length, near = left.find(discNear); if (near) return `${near.name} is calling for help! (${k}/5 found)`; const nb = left.sort((a, b) => dist(P, a.zone) - dist(P, b.zone))[0]; return `Search near ${nb.where} for ${nb.name}. Listen for cries for help (${k}/5 found)`; }, custom: true,
+        target: () => { const left = DISC.filter(d => !d.saved), near = left.find(discNear); if (near) return near.at; const nb = left.sort((a, b) => dist(P, a.zone) - dist(P, b.zone))[0]; return nb ? Object.assign({ zone: true }, nb.zone) : null; },
+        act: () => { for (const d of DISC) { if (d.saved) continue; if (d.boat ? !(P.car && P.car.boat && dist(P, d.at) < d.r && Math.abs(P.speed) < 3) : (P.car || dist(P, d.at) > d.r)) continue; return { label: d.label, fn: () => { d.saved = true; const n = d.n; d.after && d.after(n); n.swim = false; vfx.sparkle(d.at.x, 1.4, d.at.z, '#ffd46b', 26); audio.passed(); addGrace(10, P); dailyEvent('deed'); say('', d.done, 4500); floatAt(P, `🙏 ${DISC.filter(x => x.saved).length}/5`); setTimeout(() => { if (!n.follow) n.hidden = true; }, 4500); } }; } return null; },
+        check() { const t = performance.now() / 1000; for (const d of DISC) if (!d.saved) { const dd = dist(P, d.at); if (dd < 30 && (d.cry = (d.cry || 0) - 1 / 60) <= 0) { d.cry = 2.6; floatAt(d.n.hidden ? d.at : d.n, pick(['Help!', 'Over here!', 'Somebody help!', 'Please help me!'])); audio.tone(520 + Math.random() * 120, 0.08, 'triangle', 0.035 * (1 - dd / 30)); } if (d.id === 'thad' && Math.random() < 0.08) vfx.smoke(stalled.x, stalled.z, 1); } return DISC.every(d => d.saved); } },
+      { text: 'Meet all five disciples at Kingdom Church', dest: () => NPC.john, arrive() { DISC.forEach((d, i) => { const n = d.n, a = -Math.PI / 2 + (i - 2) * 0.45; n.hidden = false; n.x = NPC.john.x + Math.cos(a) * 3.2; n.z = NPC.john.z - 1 + Math.sin(a) * 3.2; n.a = Math.atan2(P.z - n.z, P.x - n.x); n.happy = true; n.model.userData.cheer = true; setTimeout(() => n.model.userData.cheer = false, 5000); }); vfx.confetti(NPC.john.x, NPC.john.z); say('John', 'All five, safe and sound! The flock is together again. Let’s give thanks!', 5500); } },
+    ], after() { stalled.hidden = true; DISC.forEach(d => { d.n.swim = false; d.n.y = 0; }); },
+    fail() { resetDisc(); } },
   { id: 'bart', replay: true, title: 'Bartimaeus Sees', giver: 'bart',
     talk: [['Bartimaeus', 'Who’s there? I can’t see you. I’ve been blind since I was a boy.'], ['Bartimaeus', 'They say the eye doctors at Mercy Hospital can help people like me, but I can’t find my way there alone.'], ['Bartimaeus', 'Will you walk with me? Slowly, please. Cars frighten me, so I’d rather go on foot.'], ['You', 'Take my arm, Bartimaeus. We’ll go together.']],
     verse: 'Jesus said to him, “Go your way. Your faith has made you well.” Immediately he received his sight.', ref: 'Mark 10:52',
@@ -712,7 +749,7 @@ function candidate() {
   if (XMAS && XM && !S.knelt && dist(P, XM.stable) < 4) return { label: 'Kneel & worship', fn: () => { S.knelt = true; verseCard('For there is born to you today, in David’s city, a Savior, who is Christ the Lord.', 'Luke 2:11', 8000); addGrace(25, P); vfx.sparkle(XM.stable.x, 1.5, XM.stable.z, '#fff1c4', 30); audio.passed(); } };
   for (const p of peds) if (p.needy && !p.down && dist(p, P) < 2.6) return { label: 'Help ' + p.needy.e, fn: () => helpPed(p) };
   for (const c of cars) if (c.boat && !c.hidden && dist(c, P) < 5) return c.own ? { label: 'Board boat ⛵', fn: () => enterCar(c) } : { label: 'Board boat', fn: () => toast(`That’s ${c.name}. Ask before you borrow it!`, 2500) };
-  for (const c of cars) if (!c.ai && !c.boat && dist(c, P) < 4.3) return c.own ? { label: 'Enter car', fn: () => enterCar(c) } : { label: 'Take car', fn: () => toast(c === coachCar ? '“You shall not steal.” (Exodus 20:15) Ask Coach Paul first! 😄' : '“You shall not steal.” (Exodus 20:15) Use your own blue car! 😄', 3500) };
+  for (const c of cars) if (!c.ai && !c.boat && !c.hidden && dist(c, P) < 4.3) return c.own ? { label: 'Enter car', fn: () => enterCar(c) } : { label: 'Take car', fn: () => toast(c === coachCar ? '“You shall not steal.” (Exodus 20:15) Ask Coach Paul first! 😄' : '“You shall not steal.” (Exodus 20:15) Use your own blue car! 😄', 3500) };
   for (const c of cars) if (c.ai && dist(c, P) < 3.2) return { label: 'Take car', fn: () => toast('“You shall not steal.” (Exodus 20:15) Use your own blue car! 😄', 3500) };
   return null;
 }
@@ -763,7 +800,7 @@ function updatePlayerFoot(dt, iv) {
     if (P.faith <= 0) { sinkT += dt; if (sinkT > 0.8) { sinkT = 0; sink(); return; } } else sinkT = 0;
   } else P.faith = Math.min(100, P.faith + 30 * dt);
   P.vy -= 15 * dt; P.y = Math.max(0, P.y + P.vy * dt); if (P.y === 0) P.vy = 0;
-  for (const c of cars) for (const k of circles(c)) { const d = Math.hypot(P.x - k.x, P.z - k.z); if (d < 1.5 && d > 0.001) moveEnt(P, (P.x - k.x) / d * (1.5 - d), (P.z - k.z) / d * (1.5 - d), 0.38); }
+  for (const c of cars) if (!c.hidden) for (const k of circles(c)) { const d = Math.hypot(P.x - k.x, P.z - k.z); if (d < 1.5 && d > 0.001) moveEnt(P, (P.x - k.x) / d * (1.5 - d), (P.z - k.z) / d * (1.5 - d), 0.38); }
 }
 function updatePlayerCar(dt, iv) {
   const c = P.car;
@@ -798,7 +835,7 @@ function updatePlayerCar(dt, iv) {
   if (!carBlocked(c.x, c.z + vz * dt, c.a, c.len)) c.z += vz * dt; else { vz *= -0.25; hit = true; }
   if (hit && sp0 > 7) { audio.bump(); cam.shake = Math.min(1, sp0 / 25); }
   for (const o of cars) {
-    if (o === c) continue;
+    if (o === c || o.hidden) continue;
     if (Math.abs(o.x - c.x) > 7 || Math.abs(o.z - c.z) > 7) continue;
     for (const a of circles(c)) for (const b of circles(o)) {
       const d = Math.hypot(a.x - b.x, a.z - b.z);
@@ -1126,7 +1163,7 @@ function syncVisuals(dt, t) {
   // markers
   for (const m of MISSIONS) { const b = giverBeams[m.id], g = NPC[m.giver]; b.visible = showGiver && !done.has(m.id); if (b.visible) { b.position.set(g.x, 0, g.z); b.userData.ring.scale.setScalar(1 + Math.sin(t * 4) * 0.08); b.userData.cyl.material.opacity = clamp((dist(g, P) - 5) / 25, 0.06, 1); } }
   const ob = playing ? objective() : null;
-  objBeam.visible = !!(ob && ob.tgt && !ob.ride); nextBeam.visible = !!(ob && ob.next);
+  objBeam.visible = !!(ob && ob.tgt && !ob.ride && !ob.tgt.zone); nextBeam.visible = !!(ob && ob.next);
   rideBeam.visible = !!(ob && ob.tgt && ob.ride);
   if (objBeam.visible) { objBeam.userData.cyl.material.opacity = clamp((dist(ob.tgt, P) - 5) / 25, 0.06, 1); objBeam.position.set(ob.tgt.x, 0, ob.tgt.z); objBeam.userData.ring.scale.setScalar(1 + Math.sin(t * 5) * 0.1); }
   if (rideBeam.visible) { rideBeam.position.set(ob.tgt.x, 0, ob.tgt.z); rideBeam.userData.cyl.material.opacity = clamp((dist(ob.tgt, P) - 5) / 25, 0.06, 1); }
@@ -1233,7 +1270,7 @@ function drawBig(ob) {
   if (!P.car) dot(myCar, '#3a86ff', 6);
   for (const op of online.players.values()) dot(op, '#ff6ad5', 6);
   if (S.wp && !(ob && ob.wp)) dot(S.wp, '#c77dff', 8, '📍');
-  if (ob && ob.tgt) dot(ob.tgt, ob.ride ? '#5cff8f' : ob.wp ? '#c77dff' : '#5ec8ff', 9, ob.wp ? '📍' : '!');
+  if (ob && ob.tgt) dot(ob.tgt, ob.ride ? '#5cff8f' : ob.wp ? '#c77dff' : '#5ec8ff', ob.tgt.zone ? 14 : 9, ob.wp ? '📍' : ob.tgt.zone ? '?' : '!');
   bctx.save(); bctx.translate(P.x * k, P.z * k); bctx.rotate(P.a); bctx.fillStyle = '#fff'; bctx.strokeStyle = '#000'; bctx.lineWidth = 2.5 * dpr; bctx.beginPath(); bctx.moveTo(12 * dpr, 0); bctx.lineTo(-8 * dpr, -8 * dpr); bctx.lineTo(-4 * dpr, 0); bctx.lineTo(-8 * dpr, 8 * dpr); bctx.closePath(); bctx.stroke(); bctx.fill(); bctx.restore();
 }
 function drawRadar(ob) {
@@ -1715,4 +1752,4 @@ $('loading').remove();
 title();
 requestAnimationFrame(frame);
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !location.hostname.endsWith('claude.ai') && !location.hostname.includes('claudeusercontent')) navigator.serviceWorker.register('sw.js').catch(() => { });
-window.__ks = { P, cars, peds, NPC, MISSIONS, startMission, S, get M() { return M; }, keys, sim(sec) { for (let i = 0; i < sec * 60; i++) update(1 / 60, i / 60); syncVisuals(1 / 60, 0); updateCamera(1); }, act() { actionQ = true; update(1 / 60, 0); }, enterCar, exitCar, objective, missionsMenu, harbourBoat, thomasBoat, SWIMMERS, SHOAL, PIER_END, SEAW, ORBS, get waterMission() { return waterMission; }, openGarage, openPhoto, closePhoto, myCar, renderer, get photo() { return photo; }, weather, COIN, WALL, ANIMALS, achMenu, ACH, candidate, endCine, get cine() { return cine; }, curStep, coachCar, ambCar, npcs, done, DOORS, get paused() { return paused; } };
+window.__ks = { P, cars, peds, NPC, MISSIONS, startMission, S, get M() { return M; }, keys, sim(sec) { for (let i = 0; i < sec * 60; i++) update(1 / 60, i / 60); syncVisuals(1 / 60, 0); updateCamera(1); }, act() { actionQ = true; update(1 / 60, 0); }, enterCar, exitCar, objective, missionsMenu, DISC, harbourBoat, thomasBoat, SWIMMERS, SHOAL, PIER_END, SEAW, ORBS, get waterMission() { return waterMission; }, openGarage, openPhoto, closePhoto, myCar, renderer, get photo() { return photo; }, weather, COIN, WALL, ANIMALS, achMenu, ACH, candidate, endCine, get cine() { return cine; }, curStep, coachCar, ambCar, npcs, done, DOORS, get paused() { return paused; } };

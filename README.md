@@ -19,7 +19,7 @@ Works on phones, tablets, PCs and Macs. Add it to your home screen to install it
 - **Day and night:** glowing windows, street lamps, stars and bloom lighting
 - **A GTA-style radar** with GPS route, plus a full city map
 - **Cinematic dialogue cutscenes** for every mission
-- **20 story missions:** The Good Samaritan · Loaves & Fishes · The Lost Sheep · Sunday Ride · The Prodigal Son · I Was Sick · Run the Race · Up a Sycamore Tree (Zacchaeus) · Ruth’s Harvest · Capernaum Ambulance · Jonah, Come Back! · Martha’s Big Dinner · Two by Two (Noah's ark) · The Lost Coin · Rebuild the Wall (Nehemiah) · The Right Side (153 fish) · Peace, Be Still (storm rescue) · Walk on Water · Joseph's Storehouse · Bartimaeus Sees
+- **21 story missions:** The Good Samaritan · Loaves & Fishes · The Lost Sheep · Sunday Ride · The Prodigal Son · I Was Sick · Run the Race · Up a Sycamore Tree (Zacchaeus) · Ruth’s Harvest · Capernaum Ambulance · Jonah, Come Back! · Martha’s Big Dinner · Two by Two (Noah's ark) · The Lost Coin · Rebuild the Wall (Nehemiah) · The Right Side (153 fish) · Peace, Be Still (storm rescue) · Walk on Water · Joseph's Storehouse · Bartimaeus Sees · Gather the Disciples (find and rescue five scattered disciples)
 - **⭐ Missions menu:** set GPS to any mission, replay finished ones for a better time, and see your best times
 - **📍 Waypoints:** tap anywhere on the full map to set a route
 - **⛵ The Sea of Galilee:** a lake south of the city with a beach, harbour pier, lighthouse, sailing boats and your own fishing boat to sail

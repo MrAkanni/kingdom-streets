@@ -138,10 +138,11 @@ export function buildWorld(scene, quality) {
   }
   for (const p of ponds) {
     const water = new THREE.Mesh(new THREE.PlaneGeometry(p.w, p.d), new THREE.MeshStandardMaterial({ color: '#2c5d7c', roughness: 0.04, metalness: 0.85, envMapIntensity: 1.4 }));
-    water.rotation.x = -Math.PI / 2; water.position.set(p.x + p.w / 2, 0.12, p.z + p.d / 2); S.add(water);
+    water.rotation.x = -Math.PI / 2; water.position.set(p.x + p.w / 2, 0.24, p.z + p.d / 2); S.add(water);
     W.water = water;
-    const rim = new THREE.Mesh(new THREE.BoxGeometry(p.w + 0.8, 0.3, p.d + 0.8), mat('#9c8f78'));
-    rim.position.set(p.x + p.w / 2, 0.05, p.z + p.d / 2); S.add(rim);
+    const rimM = mat('#9c8f78'), cx = p.x + p.w / 2, cz = p.z + p.d / 2;
+    for (const [w, d, x, z] of [[p.w + 0.8, 0.4, cx, p.z - 0.2], [p.w + 0.8, 0.4, cx, p.z + p.d + 0.2], [0.4, p.d, p.x - 0.2, cz], [0.4, p.d, p.x + p.w + 0.2, cz]]) { const rim = new THREE.Mesh(new THREE.BoxGeometry(w, 0.42, d), rimM); rim.position.set(x, 0.21, z); rim.castShadow = rim.receiveShadow = true; S.add(rim); }
+    const bed = new THREE.Mesh(new THREE.PlaneGeometry(p.w, p.d).rotateX(-Math.PI / 2), mat('#1d3b4a')); bed.position.set(cx, 0.02, cz); S.add(bed);
     // fountain
     const f = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.9, 1.4, 12), mat('#d8d0c0')); f.position.set(p.x + p.w / 2, 0.7, p.z + p.d / 2); S.add(f);
   }
