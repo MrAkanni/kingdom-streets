@@ -110,7 +110,7 @@ export function buildWorld(scene, quality) {
     roadGeos.push(new THREE.PlaneGeometry(2 * T, SIZE).rotateX(-Math.PI / 2).translate(c, 0.012, SIZE / 2));
   }
   const roads = new THREE.Mesh(worldUV(mergeGeometries(roadGeos), 10), new THREE.MeshStandardMaterial({ map: TEX.asphalt, normalMap: NRM.asphalt, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.88 }));
-  roads.receiveShadow = true; S.add(roads);
+  roads.receiveShadow = true; S.add(roads); W.roadMat = roads.material;
 
   const slabGeos = [];
   for (let by = 0; by < NB; by++) for (let bx = 0; bx < NB; bx++) {
@@ -121,7 +121,7 @@ export function buildWorld(scene, quality) {
   /* curbs */
   const curbGeos = []; for (let by = 0; by < NB; by++) for (let bx = 0; bx < NB; bx++) { const ox = (2 + 12 * bx) * T, oy = (2 + 12 * by) * T, e = 10 * T; curbGeos.push(new THREE.BoxGeometry(e, 0.22, 0.3).translate(ox + e / 2, 0.11, oy + 0.15), new THREE.BoxGeometry(e, 0.22, 0.3).translate(ox + e / 2, 0.11, oy + e - 0.15), new THREE.BoxGeometry(0.3, 0.22, e).translate(ox + 0.15, 0.11, oy + e / 2), new THREE.BoxGeometry(0.3, 0.22, e).translate(ox + e - 0.15, 0.11, oy + e / 2)); }
   const curbs = new THREE.Mesh(mergeGeometries(curbGeos), mat('#cfcac0', { roughness: 0.8 })); curbs.receiveShadow = true; S.add(curbs);
-  slabs.receiveShadow = true; S.add(slabs);
+  slabs.receiveShadow = true; S.add(slabs); W.slabMat = slabs.material;
 
   const tileGeos = { grass: [], plaza: [], mud: [] };
   for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
@@ -313,10 +313,11 @@ export function buildWorld(scene, quality) {
   }
   S.add(mountains);
   W.clouds = new THREE.Group();
-  const cMat = new THREE.MeshStandardMaterial({ color: '#fff', roughness: 1, transparent: true, opacity: 0.92, flatShading: true });
+  const cMat = new THREE.MeshStandardMaterial({ color: '#fff', roughness: 1, transparent: true, opacity: 0.92, flatShading: true }); W.cloudMat = cMat;
   for (let i = 0; i < 26; i++) {
     const cl = new THREE.Group();
     for (let k = 0; k < 4; k++) { const p = new THREE.Mesh(new THREE.IcosahedronGeometry(8 + Math.random() * 8, 1), cMat); p.position.set(k * 10 - 15, Math.random() * 4, (Math.random() - 0.5) * 10); p.scale.y = 0.45; cl.add(p); }
+    { const geos = []; for (const m of cl.children) { m.updateMatrix(); const gg = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone(); gg.applyMatrix4(m.matrix); geos.push(gg); } const one = new THREE.Mesh(mergeGeometries(geos, false), cMat); cl.clear(); cl.add(one); }
     cl.position.set(Math.random() * 1000 - 350, 110 + Math.random() * 40, Math.random() * 1000 - 350); W.clouds.add(cl);
   }
   scene.add(W.clouds);

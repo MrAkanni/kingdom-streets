@@ -23,6 +23,7 @@ export class Audio {
     const loop = (filterType, freq, q) => { const src = c.createBufferSource(); src.buffer = buf; src.loop = true; const f = c.createBiquadFilter(); f.type = filterType; f.frequency.value = freq; f.Q.value = q; const g = c.createGain(); g.gain.value = 0; src.connect(f); f.connect(g); g.connect(this.master); src.start(); return g; };
     this.screechG = loop('bandpass', 1800, 6);
     this.humG = loop('lowpass', 260, 0.7);
+    this.rainG = loop('highpass', 1400, 0.5); this.rainLoG = loop('lowpass', 500, 0.6);
     this.ambT = 0;
     this.music = new Music(c, this.master, buf); this.music.setVolume(this.musicVol); if (this.xmas) this.music.setChristmas(true);
   }
@@ -47,6 +48,8 @@ export class Audio {
       for (let k = 0; k < n; k++) { const c = this.ctx, t = c.currentTime + k * 0.11, o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * (Math.random() < 0.5 ? 1.4 : 0.7), t + 0.08); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.025, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.1); o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.12); }
     }
   }
+  rain(k, inCar) { if (!this.ctx) return; const t = this.ctx.currentTime; this.rainG.gain.setTargetAtTime(k * (inCar ? 0.05 : 0.09), t, 0.4); this.rainLoG.gain.setTargetAtTime(k * (inCar ? 0.09 : 0.05), t, 0.4); }
+  thunder(dist = 1) { if (!this.ctx) return; const d = 0.15 + dist * 1.2; this.noise(2.6, 90, 0.55 / (0.6 + dist), 'lowpass', d); this.noise(1.2, 160, 0.3 / (0.6 + dist), 'lowpass', d + 0.05); this.noise(0.4, 900, 0.12 / (0.6 + dist), 'bandpass', d); }
   setMuted(m) { this.muted = m; if (this.master) this.master.gain.value = m ? 0 : 0.8; }
   engine(inCar, speed, throttle) {
     if (!this.ctx) return;

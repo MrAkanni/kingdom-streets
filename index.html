@@ -46,6 +46,18 @@ canvas#c{position:fixed;inset:0;display:block;width:100%;height:100%}
 body:not(.touch) #speedo{bottom:max(24px,env(safe-area-inset-bottom))}
 .touch #speedo{right:auto;left:50%;transform:translateX(-50%);bottom:max(14px,env(safe-area-inset-bottom));text-align:center}
 .touch #speedo i{display:inline;margin-left:6px}
+#achPop{position:fixed;left:50%;top:max(64px,calc(env(safe-area-inset-top) + 64px));transform:translate(-50%,-30px);display:flex;gap:12px;align-items:center;background:linear-gradient(135deg,rgba(30,22,6,.94),rgba(60,42,8,.94));border:2px solid #ffd46b;border-radius:16px;padding:10px 18px 10px 12px;opacity:0;pointer-events:none;z-index:16;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+#achPop.on{animation:achIn 4.2s ease forwards}
+#achPop i{font-style:normal;font-size:30px}#achPop small{display:block;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#ffd46b;font-weight:800}#achPop b{font-size:17px}
+@keyframes achIn{0%{opacity:0;transform:translate(-50%,-30px)}8%,85%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-20px)}}
+.achs{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;margin:10px 0}
+.ach{display:flex;gap:10px;align-items:center;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:8px 10px;opacity:.55}
+.ach.got{opacity:1;border-color:#ffd46b;background:rgba(255,212,107,.1)}.ach i{font-style:normal;font-size:24px}.ach b{display:block;font-size:14px}.ach span{font-size:12px;opacity:.8}
+.rec{text-align:center;font-weight:800;color:#9fdcff}
+body.photo #stats,body.photo #obj,body.photo #radarWrap,body.photo #menuBtn,body.photo .cbtn,body.photo #joyHint,body.photo #speedo,body.photo #hint,body.photo #area,body.photo #dailyPill,body.photo #chatBtn,body.photo #chatlog,body.photo #onlinePill,body.photo #toast,body.photo #subtitle,body.photo #versecard,body.photo #vignette,body.photo #achPop,body.photo #act{opacity:0!important;pointer-events:none!important}
+#photoBar{position:fixed;z-index:19;left:50%;transform:translateX(-50%);bottom:max(18px,calc(env(safe-area-inset-bottom) + 18px));display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;background:rgba(10,12,8,.7);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(255,212,107,.4);border-radius:18px;padding:8px 10px;max-width:calc(100vw - 24px)}
+#photoBar .chip{min-height:44px;min-width:44px}#photoBar .btn{min-height:44px;margin:0}
+.flash{position:fixed;inset:0;background:#fff;z-index:30;pointer-events:none;animation:flash .6s ease forwards}@keyframes flash{from{opacity:.85}to{opacity:0}}
 #toast{position:fixed;left:50%;bottom:max(150px,calc(env(safe-area-inset-bottom) + 150px));transform:translateX(-50%);max-width:min(560px,88vw);text-align:center;font-weight:800;font-size:15px;opacity:0;transition:opacity .3s;pointer-events:none}
 #toast.on{opacity:1}
 #banner{position:fixed;left:0;right:0;top:30%;text-align:center;pointer-events:none;opacity:0;transform:scale(.9);transition:opacity .35s,transform .35s}
@@ -226,6 +238,7 @@ body.cine #chatBtn,body.cine #chatlog,body.cine #onlinePill,body.creating #chatB
 <button id="menuBtn" aria-label="Pause menu">☰</button>
 <div id="speedo" class="hide"></div>
 <div id="toast" class="pill"></div>
+<div id="achPop"></div>
 <div id="banner"></div>
 <div id="versecard"></div>
 
@@ -246,7 +259,7 @@ body.cine #chatBtn,body.cine #chatlog,body.cine #onlinePill,body.creating #chatB
 <div id="hint" class="pill"></div>
 <div class="lb top"></div><div class="lb bot"></div>
 <div id="dialog" class="hide"></div>
-<div id="bigmap" class="hide"><canvas></canvas><div class="legend"><span><i style="background:#ffd46b"></i>Mission</span><span><i style="background:#5ec8ff"></i>Objective</span><span><i style="background:#c77dff"></i>Route</span><span><i style="background:#3a86ff"></i>Your car</span><span>Tap or press M to close</span></div></div>
+<div id="bigmap" class="hide"><canvas></canvas><div class="legend"><span><i style="background:#ffd46b"></i>Mission</span><span><i style="background:#5ec8ff"></i>Objective</span><span><i style="background:#c77dff"></i>Route</span><span><i style="background:#3a86ff"></i>Your car</span><span>📍 Tap the map to set a waypoint</span><span><i style="background:#ff6ad5"></i>Online friends</span><span>Tap outside or press M to close</span></div></div>
 <div id="modal" class="hide"><div class="card" id="card"></div></div>
 
 <script>

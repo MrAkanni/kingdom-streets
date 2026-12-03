@@ -45,7 +45,12 @@ const LAND = {
   '2,4': { k: 'land', id: 'hospital', name: 'Mercy Hospital', col: '#eef2f3', style: 'hospital', door: 'hospital' },
   '0,5': { k: 'land', id: 'widowh', name: "Naomi's House", col: '#a68bc0', style: 'house', door: 'widowh' },
   '5,5': { k: 'land', id: 'inn', name: 'Good Rest Inn', col: '#9a5a32', style: 'inn', door: 'inn' },
+  '3,5': { k: 'ark', id: 'ark', name: "Noah's Boatyard" },
+  '3,3': { k: 'wall', id: 'wall', name: 'Jerusalem Wall' },
+  '2,3': { k: 'yard', id: 'yard', name: 'Brickyard' },
+  '3,1': { k: 'market', id: 'market', name: 'Cana Market Square' },
 };
+export const SITES = {};
 const PALETTE = ['#d9cbb4', '#c7b299', '#b9c4c9', '#d6a98c', '#a7b8a1', '#e3d5c0', '#c4a3a0', '#9fb0c2', '#d8c48f', '#bcb0cf', '#e8e2d6', '#b5a58a'];
 
 for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) map[y * MW + x] = (roadIdx(x) || roadIdx(y)) ? R : SW;
@@ -83,6 +88,26 @@ for (let by = 0; by < NB; by++) for (let bx = 0; bx < NB; bx++) {
       if (rnd() < 0.3) setT(ox + x, oy + y, TR);
     }
     if (L.id === 'olive') setT(ox + 2, oy + 2, TR);
+    signs.push({ x: (ox + 5) * T, z: (oy + 0.5) * T, text: L.name });
+  } else if (L.k === 'ark') {
+    fill(1, 1, 8, 8, GR); fill(2, 2, 7, 5, BL);
+    for (let j = 2; j <= 5; j++) for (let i = 2; i <= 7; i++) heights[(oy + j) * MW + ox + i] = 10;
+    for (const [x, y] of [[1, 1], [8, 1], [1, 8], [8, 8], [8, 4]]) setT(ox + x, oy + y, TR);
+    SITES.ark = { x: (ox + 5) * T, z: (oy + 4) * T, ox, oy }; DOORS.ark = { x: (ox + 5) * T, z: (oy + 7.2) * T };
+    signs.push({ x: (ox + 5) * T, z: (oy + 0.5) * T, text: L.name });
+  } else if (L.k === 'wall') {
+    fill(1, 1, 8, 8, GR); fill(1, 4, 8, 4, BL); fill(4, 5, 5, 8, PZ);
+    for (let i = 1; i <= 8; i++) heights[(oy + 4) * MW + ox + i] = 4;
+    SITES.wall = { ox, oy, segs: [2, 3, 4, 5, 6, 7].map(i => ({ x: (ox + i + 0.5) * T, z: (oy + 4.5) * T })) };
+    signs.push({ x: (ox + 5) * T, z: (oy + 0.5) * T, text: L.name });
+  } else if (L.k === 'yard') {
+    fill(1, 1, 8, 8, PZ); fill(2, 2, 3, 3, BL); heights[(oy + 2) * MW + ox + 2] = 6;
+    SITES.yard = { x: (ox + 6) * T, z: (oy + 5) * T, ox, oy }; DOORS.yard = { x: (ox + 6) * T, z: (oy + 6) * T };
+    signs.push({ x: (ox + 5) * T, z: (oy + 0.5) * T, text: L.name });
+  } else if (L.k === 'market') {
+    fill(1, 1, 8, 8, PZ); fill(4, 4, 5, 5, WA);
+    const stalls = [[2, 2], [7, 2], [2, 7], [7, 7]]; for (const [x, y] of stalls) setT(ox + x, oy + y, BL);
+    SITES.market = { x: (ox + 5) * T, z: (oy + 5) * T, ox, oy, stalls: stalls.map(([x, y]) => ({ x: (ox + x + 0.5) * T, z: (oy + y + 0.5) * T })) };
     signs.push({ x: (ox + 5) * T, z: (oy + 0.5) * T, text: L.name });
   } else if (L.k === 'wheat') {
     fill(1, 1, 8, 8, WH);

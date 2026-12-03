@@ -88,59 +88,64 @@ function carGeos(type) {
   const r = { body, cab, roof, by };
   carGeoCache.set(type, r); return r;
 }
-/** Shaped, clear-coated car facing +x. */
-export function makeCar(color, type = 'sedan') {
-  const s = CAR_SPECS[type] || CAR_SPECS.sedan, geos = carGeos(type);
-  const g = new THREE.Group();
-  const paint = QUALITY.physical ? new THREE.MeshPhysicalMaterial({ color, metalness: 0.55, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.08 }) : new THREE.MeshStandardMaterial({ color, metalness: 0.5, roughness: 0.35 });
-  const add = (geo, m, x = 0, y = 0, z = 0, shadow = true) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); me.castShadow = shadow; g.add(me); return me; };
-  add(geos.body, paint);
-  add(geos.cab, glassMat);
-  add(geos.roof, paint);
+// geometry for one car type, merged per material role (cached): ~16 draw calls per car instead of ~40
+const carPartCache = new Map();
+function carParts(type) {
+  if (carPartCache.has(type)) return carPartCache.get(type);
+  const s = CAR_SPECS[type] || CAR_SPECS.sedan, geos = carGeos(type), roles = {};
+  const add = (geo, role, x = 0, y = 0, z = 0) => { let gg = geo.index ? geo.toNonIndexed() : geo.clone(); for (const k of Object.keys(gg.attributes)) if (!['position', 'normal', 'uv'].includes(k)) gg.deleteAttribute(k); if (!gg.attributes.uv) gg.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(gg.attributes.position.count * 2), 2)); gg.translate(x, y, z); (roles[role] = roles[role] || []).push(gg); };
+  add(geos.body, 'paint'); add(geos.cab, 'glass'); add(geos.roof, 'paint');
   const L = s.L, W = s.W, by = geos.by;
-  // bumpers, grille, plates, mirrors, trims
-  add(roundedBox(0.22, 0.26, W * 0.96, 0.08), trimMat, L / 2 + 0.02, 0.45, 0);
-  add(roundedBox(0.22, 0.26, W * 0.96, 0.08), trimMat, -L / 2 - 0.02, 0.45, 0);
-  add(new THREE.BoxGeometry(0.04, 0.16, W * 0.45), trimMat, L / 2 + 0.01, 0.66, 0, false);
-  add(new THREE.BoxGeometry(0.03, 0.12, 0.42), plateMat, L / 2 + 0.14, 0.45, 0, false);
-  add(new THREE.BoxGeometry(0.03, 0.12, 0.42), plateMat, -L / 2 - 0.14, 0.48, 0, false);
+  add(roundedBox(0.22, 0.26, W * 0.96, 0.08), 'trim', L / 2 + 0.1, 0.45, 0);
+  add(roundedBox(0.22, 0.26, W * 0.96, 0.08), 'trim', -L / 2 - 0.1, 0.45, 0);
+  add(new THREE.BoxGeometry(0.06, 0.16, W * 0.45), 'trim', L / 2 + 0.13, 0.64, 0);
+  add(new THREE.BoxGeometry(0.03, 0.12, 0.42), 'plate', L / 2 + 0.22, 0.45, 0);
+  add(new THREE.BoxGeometry(0.03, 0.12, 0.42), 'plate', -L / 2 - 0.22, 0.48, 0);
   for (const z of [-1, 1]) {
-    add(roundedBox(0.16, 0.1, 0.14, 0.04), paint, s.cab[1] - 0.05, by + 0.1, z * (W / 2 + 0.05), false);
-    add(new THREE.BoxGeometry(L * 0.7, 0.04, 0.02), chromeMat, 0.05, by - 0.12, z * (W / 2 - 0.01), false);
+    add(roundedBox(0.16, 0.1, 0.14, 0.04), 'paint', s.cab[1] - 0.05, by + 0.1, z * (W / 2 + 0.05));
+    add(new THREE.BoxGeometry(L * 0.7, 0.04, 0.02), 'chrome', 0.05, by - 0.12, z * (W / 2 - 0.01));
   }
-  if (type === 'pickup') { add(new THREE.BoxGeometry(2.1, 0.05, W * 0.84), trimMat, -1.35, by + 0.01, 0, false); }
-  if (type === 'taxi') { const sign = new THREE.MeshStandardMaterial({ color: '#fff7c2', emissive: '#ffcc33', emissiveIntensity: 0.6 }); add(roundedBox(0.45, 0.22, 0.9, 0.06), sign, (s.cab[2] + s.cab[3]) / 2, s.top + 0.12, 0); add(new THREE.BoxGeometry(L * 0.92, 0.12, 0.02), trimMat, 0, 0.72, W / 2 + 0.005, false); add(new THREE.BoxGeometry(L * 0.92, 0.12, 0.02), trimMat, 0, 0.72, -W / 2 - 0.005, false); }
-  let bar = null;
-  if (type === 'ambulance') {
-    const red = mat('#d62828'); for (const z of [-1, 1]) add(new THREE.BoxGeometry(L * 0.95, 0.22, 0.02), red, 0, 0.8, z * (W / 2 + 0.005), false);
-    bar = new THREE.MeshStandardMaterial({ color: '#ff4040', emissive: '#ff2020', emissiveIntensity: 1.2 });
-    add(roundedBox(0.35, 0.16, 1.2, 0.05), bar, 1.2, s.top + 0.08, 0);
-  }
-  const head = new THREE.MeshStandardMaterial({ color: '#fffbe8', emissive: '#fff2b0', emissiveIntensity: 0.3, roughness: 0.2 });
-  const tail = new THREE.MeshStandardMaterial({ color: '#8a0f12', emissive: '#ff1a1a', emissiveIntensity: 0.3, roughness: 0.3 });
+  if (type === 'pickup') add(new THREE.BoxGeometry(2.1, 0.05, W * 0.84), 'trim', -1.35, by + 0.01, 0);
+  if (type === 'taxi') { add(roundedBox(0.45, 0.22, 0.9, 0.06), 'sign', (s.cab[2] + s.cab[3]) / 2, s.top + 0.12, 0); add(new THREE.BoxGeometry(L * 0.92, 0.12, 0.02), 'trim', 0, 0.72, W / 2 + 0.005); add(new THREE.BoxGeometry(L * 0.92, 0.12, 0.02), 'trim', 0, 0.72, -W / 2 - 0.005); }
+  if (type === 'ambulance') { for (const z of [-1, 1]) add(new THREE.BoxGeometry(L * 0.95, 0.22, 0.02), 'red', 0, 0.8, z * (W / 2 + 0.005)); add(roundedBox(0.35, 0.16, 1.2, 0.05), 'bar', 1.2, s.top + 0.08, 0); }
   const hy = s.body[2][1] - 0.12;
   for (const z of [-1, 1]) {
-    add(roundedBox(0.1, 0.16, 0.42, 0.05), head, L / 2 - 0.02, hy, z * (W / 2 - 0.32), false);
-    add(roundedBox(0.1, 0.16, 0.36, 0.05), tail, -L / 2 + 0.02, Math.min(by - 0.15, 0.86), z * (W / 2 - 0.28), false);
+    add(roundedBox(0.1, 0.16, 0.42, 0.05), 'head', L / 2 + 0.1, hy, z * (W / 2 - 0.32));
+    add(roundedBox(0.1, 0.16, 0.36, 0.05), 'tail', -L / 2 - 0.1, Math.min(by - 0.15, 0.86), z * (W / 2 - 0.28));
   }
-  // wheels
-  const tyre = new THREE.CylinderGeometry(0.38, 0.38, 0.3, 18), rim = new THREE.CylinderGeometry(0.24, 0.24, 0.32, 10), spoke = new THREE.BoxGeometry(0.42, 0.05, 0.33);
-  const wheels = [], wx = L / 2 - (type === 'van' ? 0.9 : 0.82);
+  const out = {}; for (const k in roles) out[k] = mergeGeometries(roles[k], false);
+  carPartCache.set(type, out); return out;
+}
+const tyreGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.3, 18);
+const rimGeo = (() => { const parts = [new THREE.CylinderGeometry(0.24, 0.24, 0.32, 10).toNonIndexed()]; for (let k = 0; k < 3; k++) parts.push(new THREE.BoxGeometry(0.42, 0.05, 0.33).rotateY(k * Math.PI / 3).toNonIndexed()); return mergeGeometries(parts, false); })();
+const redMat = new THREE.MeshStandardMaterial({ color: '#d62828', roughness: 0.5 });
+/** Shaped, clear-coated car facing +x. */
+export function makeCar(color, type = 'sedan') {
+  const s = CAR_SPECS[type] || CAR_SPECS.sedan, parts = carParts(type);
+  const g = new THREE.Group();
+  const paint = QUALITY.physical ? new THREE.MeshPhysicalMaterial({ color, metalness: 0.55, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.08 }) : new THREE.MeshStandardMaterial({ color, metalness: 0.5, roughness: 0.35 });
+  const head = new THREE.MeshStandardMaterial({ color: '#fffbe8', emissive: '#fff2b0', emissiveIntensity: 0.3, roughness: 0.2 });
+  const tail = new THREE.MeshStandardMaterial({ color: '#8a0f12', emissive: '#ff1a1a', emissiveIntensity: 0.3, roughness: 0.3 });
+  const bar = type === 'ambulance' ? new THREE.MeshStandardMaterial({ color: '#ff4040', emissive: '#ff2020', emissiveIntensity: 1.2 }) : null;
+  const sign = type === 'taxi' ? new THREE.MeshStandardMaterial({ color: '#fff7c2', emissive: '#ffcc33', emissiveIntensity: 0.6 }) : null;
+  const MATS = { paint, glass: glassMat, trim: trimMat, plate: plateMat, chrome: chromeMat, head, tail, red: redMat, bar, sign };
+  const SHADOW = { paint: true, trim: true };
+  for (const k in parts) { const me = new THREE.Mesh(parts[k], MATS[k]); me.castShadow = !!SHADOW[k]; g.add(me); }
+  const L = s.L, W = s.W, wheels = [], wx = L / 2 - (type === 'van' ? 0.9 : 0.82);
   for (const [x, z, front] of [[wx, -W / 2 + 0.12, 1], [wx, W / 2 - 0.12, 1], [-wx + 0.05, -W / 2 + 0.12, 0], [-wx + 0.05, W / 2 - 0.12, 0]]) {
     const piv = new THREE.Group(); piv.position.set(x, 0.38, z);
     const w = new THREE.Group(); w.rotation.x = Math.PI / 2; piv.add(w);
-    const t = new THREE.Mesh(tyre, tyreMat); t.castShadow = true; w.add(t);
-    w.add(new THREE.Mesh(rim, rimMat));
-    for (let k = 0; k < 3; k++) { const sp = new THREE.Mesh(spoke, rimMat); sp.rotation.y = k * Math.PI / 3; w.add(sp); }
+    const t = new THREE.Mesh(tyreGeo, tyreMat); t.castShadow = true; w.add(t);
+    w.add(new THREE.Mesh(rimGeo, rimMat));
     piv.userData = { front, wheel: w }; wheels.push(piv); g.add(piv);
   }
   g.userData = { wheels, head, tail, len: L, paint, bar };
   return g;
 }
 
-export function makeSheep() {
+export function makeSheep(woolC = '#f4f1ea', darkC = '#2b2b2b') {
   const g = new THREE.Group();
-  const wool = mat('#f4f1ea', { roughness: 1 }), dark = mat('#2b2b2b');
+  const wool = mat(woolC, { roughness: 1 }), dark = mat(darkC);
   const b = new THREE.Group(); b.position.y = 0.75; g.add(b);
   for (const [x, y, z, r] of [[0, 0, 0, 0.5], [0.3, 0.05, 0.15, 0.36], [-0.3, 0.05, -0.12, 0.38], [0.15, 0.18, -0.15, 0.34], [-0.25, 0.15, 0.18, 0.34]]) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), wool); m.position.set(x, y, z); m.castShadow = true; b.add(m); }
   const h = new THREE.Mesh(roundedBox(0.36, 0.3, 0.28, 0.1), dark); h.position.set(0.68, 0.92, 0); g.add(h);

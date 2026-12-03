@@ -5,7 +5,9 @@ import { makeHuman, disposeHuman, SKIN_TONES, HAIR_COLS, CLOTH_COLS, HAIR_STYLES
 import { STATIONS } from './music.js';
 import { buildChristmas, isChristmasSeason } from './season.js';
 import { Online, PHRASES, FLAT, EMOTES } from './online.js';
-import { T, MW, MH, SIZE, R, SW, GR, BL, TR, PZ, FN, MUD, WA, CENTERS, map, DOORS, signs as MAP_SIGNS, HUNGRY_POS, CURBS, SCROLL_POS, SCROLL_VERSES, clamp, lerp, dist, angDiff, pick, blocked, pedOK, tileAt, heightAt } from './config.js';
+import { T, MW, MH, SIZE, R, SW, GR, BL, TR, PZ, FN, MUD, WA, CENTERS, map, DOORS, signs as MAP_SIGNS, HUNGRY_POS, CURBS, SCROLL_POS, SCROLL_VERSES, clamp, lerp, dist, angDiff, pick, blocked, pedOK, tileAt, heightAt, SITES } from './config.js';
+import { Weather } from './weather.js';
+import { buildArk, buildWall, buildYard, buildMarket, brickLoad, makeCoin } from './sites.js';
 import { makePerson, animatePerson, poseLying, makeCar, makeSheep, makePig, makeLabel, makeBubble, setBubble, makeBeam, makeArrow, makeScroll, glowTexture, SHIRTS, QUALITY } from './models.js';
 import { GTAOPass } from '../lib/jsm/postprocessing/GTAOPass.js';
 import { EffectComposer } from '../lib/jsm/postprocessing/EffectComposer.js';
@@ -56,6 +58,7 @@ if (Q.bloom) {
 }
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); composer && composer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
 const Wd = buildWorld(scene, Q);
+const weather = new Weather(scene, Wd, { low: 900, medium: 1600, high: 2400 }[settings.quality] || 1600); weather.setMode(settings.weather || 'auto');
 const audio = new Audio(); audio.xmas = XMAS; audio.setMuted(!settings.sound); audio.station = settings.station; audio.footMusic = settings.footMusic; audio.musicVol = settings.music; audio.radioOn = settings.station !== 'off';
 const vfx = new FX(scene);
 
@@ -63,7 +66,7 @@ const vfx = new FX(scene);
 const DEFAULT_LOOK = { body: 'm', skin: '#8d5524', hair: '#141010', hairStyle: 'short', outfit: 'tshirt', top: '#3a86ff', bottom: '#1d3557', shoes: '#f2f2f2', beard: false };
 const playerLook = () => Object.assign({}, DEFAULT_LOOK, S.look || {});
 const P = { x: 31.8 * T, z: 34.2 * T, y: 0, vy: 0, a: 0, car: null, speed: 0, model: makeHuman(playerLook()) };
-function rebuildPlayer() { const vis = P.model.visible; scene.remove(P.model); disposeHuman(P.model); P.model = makeHuman(playerLook()); P.model.visible = vis; scene.add(P.model); if (window.__online) window.__online.lookDirty = true; }
+function rebuildPlayer() { const vis = P.model.visible; scene.remove(P.model); disposeHuman(P.model); P.model = makeHuman(playerLook()); P.model.visible = vis; scene.add(P.model); if (typeof LOAD !== 'undefined') { P.model.add(LOAD); P.model.userData.carry = LOAD.visible; } if (window.__online) window.__online.lookDirty = true; }
 scene.add(P.model);
 const halo = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.7, 32), new THREE.MeshBasicMaterial({ color: '#ffd46b', transparent: true, opacity: 0.55, depthWrite: false }));
 halo.rotation.x = -Math.PI / 2; scene.add(halo);
@@ -79,7 +82,7 @@ function addCar(o) {
   const c = Object.assign({ v: 0, vx: 0, vz: 0, steer: 0, m, len: m.userData.len, state: 'drive', decided: false, wait: 0, ghost: 0, spin: 0, pitch: 0, roll: 0, prevFwd: 0, fxT: 0 }, o);
   cars.push(c); return c;
 }
-const myCar = addCar({ x: 33.6 * T, z: 33.6 * T, a: 0, col: '#1f6feb', type: 'sedan', own: true, name: 'your car' });
+const myCar = addCar({ x: 33.6 * T, z: 33.6 * T, a: 0, col: (S.car && S.car.col) || '#1f6feb', type: (S.car && S.car.type) || 'sedan', own: true, name: 'your car' });
 const coachCar = addCar({ x: 57.6 * T, z: 21.6 * T, a: Math.PI, col: '#e63946', type: 'hatch', own: false, name: "Coach Paul's car" });
 for (const sp of Wd.parkSpots.sort(() => Math.random() - 0.5).slice(0, 9)) addCar({ ...sp, col: ['#d62828', '#3a86ff', '#e5e5e5', '#222831', '#6a994e', '#f77f00', '#adb5bd'][Math.floor(Math.random() * 7)], type: ['sedan', 'hatch', 'van', 'pickup'][Math.floor(Math.random() * 4)], parked: true });
 const ambCar = addCar({ x: 27.6 * T, z: 57.5 * T, a: Math.PI / 2, col: '#f4f4f4', type: 'ambulance', parked: true, name: 'the ambulance' });
@@ -117,11 +120,12 @@ for (let i = 0; i < 6; i++) spawnPed('pig', 64 * T, 40 * T, 70 * T, 46 * T);
 const NPC = {}, npcs = [];
 function mkNPC(id, name, x, z, o = {}) {
   const kind = o.kind || 'person';
-  const model = kind === 'sheep' ? makeSheep() : makePerson(o.look || {});
+  const model = kind === 'sheep' ? makeSheep() : kind === 'goat' ? makeSheep('#9a6a3e', '#3b2416') : kind === 'pig' ? makePig() : makePerson(o.look || {});
   scene.add(model);
   const n = Object.assign({ id, name, x, z, a: Math.PI / 2, kind, model, hidden: false, follow: false, riding: false, carried: false, speed: 3.2, stuck: 0, hx: x, hz: z, pose: 'stand', mv: 0 }, o);
-  if (name && o.tag !== false) { n.label = makeLabel(name, 0.4); n.label.position.y = kind === 'sheep' ? 1.6 : 2.3; model.add(n.label); }
-  n.bubble = makeBubble('⭐', '#ffd46b'); n.bubble.position.y = kind === 'sheep' ? 2.3 : 3.0; n.bubble.visible = false; model.add(n.bubble);
+  const animal = kind !== 'person'; n.animal = animal;
+  if (name && o.tag !== false) { n.label = makeLabel(name, 0.4); n.label.position.y = animal ? 1.6 : 2.3; model.add(n.label); }
+  n.bubble = makeBubble('⭐', '#ffd46b'); n.bubble.position.y = animal ? 2.3 : 3.0; n.bubble.visible = false; model.add(n.bubble);
   if (n.pose === 'lying') poseLying(model, true);
   if (o.sit) model.userData.sit = true;
   NPC[id] = n; npcs.push(n); return n;
@@ -153,6 +157,18 @@ for (const v of VENDORS) { const st = new THREE.Group(); st.position.set(v.x + 1
 const SHEAVES = []; { let k = 0; while (SHEAVES.length < 8 && k++ < 400) { const x = (51.5 + Math.random() * 7) * T, z = (3.5 + Math.random() * 7) * T; if (SHEAVES.some(q => Math.hypot(q.x - x, q.z - z) < 5)) continue; const m = new THREE.Group(); const b = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.2, 1.0, 10), new THREE.MeshStandardMaterial({ color: '#e9c46a', emissive: '#a07a20', emissiveIntensity: 0.3 })); b.position.y = 0.6; m.add(b); const tie = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.1, 10), new THREE.MeshStandardMaterial({ color: '#8b5a2b' })); tie.position.y = 0.6; m.add(tie); const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: '#ffd46b', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); gl.scale.set(2.4, 2.4, 1); gl.position.y = 0.7; m.add(gl); m.position.set(x, 0.18, z); m.visible = false; scene.add(m); SHEAVES.push({ x, z, m, got: false }); } }
 const HUNGRY = HUNGRY_POS.map((p, i) => mkNPC('h' + i, '', p[0] * T, p[1] * T, { hidden: true, tag: false, a: Math.random() * 6 }));
 const PATIENTS = [[30, 57.6], [32.4, 58.6], [34.2, 57.6]].map((p, i) => mkNPC('pt' + i, '', p[0] * T, p[1] * T, { hidden: true, tag: false, a: -Math.PI / 2, look: { shirt: '#9ad1f0', pants: '#9ad1f0' } }));
+
+/* ---------------- mission sites (Noah, Nehemiah, the lost coin) ---------------- */
+buildArk(scene, SITES.ark); const WALL = buildWall(scene, SITES.wall); buildYard(scene, SITES.yard); buildMarket(scene, SITES.market);
+mkNPC('noah', 'Noah', DOORS.ark.x + 4.5, DOORS.ark.z + 0.4, { a: Math.PI, look: { look: { body: 'm', outfit: 'robe', robeCol: '#7f5539', hairStyle: 'headcloth', clothCol: '#e9e1cf', skin: '#a86b3c', beard: true, beardCol: '#e6e6e6', hair: '#e6e6e6' } } });
+const ANIMALS = ['sheep', 'sheep', 'pig', 'pig', 'goat', 'goat'].map((k, i) => mkNPC('an' + i, ['Ewe', 'Ram', 'Sow', 'Boar', 'Nanny goat', 'Billy goat'][i], 0, 0, { kind: k, hidden: true, speed: 3.4 }));
+const ANIMAL_SPOTS = [[46.5, 69.5], [39.5, 69.5], [51.5, 52.5], [58.5, 57.5], [27.5, 53.5], [34.5, 54.5], [63.5, 65.5], [70.5, 66.5], [52.5, 58.5]];
+function spotNear(tx, tz) { for (let r = 0; r < 4; r++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) { const x = (tx + dx * 0.5) * T, z = (tz + dz * 0.5) * T; if (pedOK(x, z, 'sheep')) return { x, z }; } return { x: tx * T, z: tz * T }; }
+mkNPC('nehemiah', 'Nehemiah', (SITES.wall.ox + 3.5) * T, (SITES.wall.oy + 6.4) * T, { a: -Math.PI / 2, look: { look: { body: 'm', outfit: 'robe', robeCol: '#1d4e89', hairStyle: 'headcloth', clothCol: '#f1e3c2', skin: '#c68642', beard: true, beardCol: '#2b1a10' } } });
+mkNPC('hannah', 'Hannah', 46.5 * T, 23.6 * T, { a: -Math.PI / 2, look: { style: 'f', look: { body: 'f', outfit: 'dress', dressCol: '#2a9d8f', hairStyle: 'wrap', top: '#2a9d8f', skin: '#8d5524' } } });
+const COIN = { m: makeCoin(), x: 0, z: 0, ping: 0 }; COIN.m.visible = false; scene.add(COIN.m);
+const LOAD = brickLoad(); LOAD.position.set(0.5, 1.12, 0); LOAD.visible = false; P.model.add(LOAD);
+const warmth = d => d < 3 ? 'Burning hot! 🔥🔥' : d < 7 ? 'Hot! 🔥' : d < 12 ? 'Warmer… ♨️' : d < 18 ? 'Warm' : d < 26 ? 'Cool' : 'Cold ❄️';
 
 /* ---------------- scrolls ---------------- */
 const scrolls = SCROLL_POS.map((p, i) => { const m = makeScroll(); m.position.set(p.x, 0.35, p.z); m.rotation.set(0, Math.random() * 6, 0.25); m.visible = !scrollsGot.has(i); scene.add(m); return { ...p, i, m, sp: 0 }; });
@@ -203,7 +219,13 @@ $('dialog').addEventListener('click', advanceCine);
 let bigOpen = false;
 function openBig() { if (!playing || paused) return; bigOpen = true; paused = true; $('bigmap').classList.remove('hide'); }
 function closeBig() { bigOpen = false; paused = false; $('bigmap').classList.add('hide'); }
-$('bigmap').addEventListener('click', closeBig);
+$('bigmap').addEventListener('click', e => {
+  if (e.target.tagName !== 'CANVAS') { closeBig(); return; }
+  const r = e.target.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * SIZE, z = (e.clientY - r.top) / r.height * SIZE;
+  if (S.wp && Math.hypot(S.wp.x - x, S.wp.z - z) < 10) { S.wp = null; toast('📍 Waypoint cleared', 1800); }
+  else { S.wp = { x, z, label: '' }; routeCache = null; toast('📍 Waypoint set: follow the purple route', 2200); }
+  audio.tone(880, 0.05, 'sine', 0.05); saveGame();
+});
 $('radar').addEventListener('click', openBig);
 const addGrace = (n, at) => { S.grace = Math.max(0, S.grace + n); if (at) floatAt(at, (n > 0 ? '+' : '') + n + ' Grace'); saveGame(); };
 
@@ -230,7 +252,7 @@ const MISSIONS = [
       { text: 'Get out and tend to the wounded man', npc: 'wounded', label: 'Bandage wounds', do() { const n = NPC.wounded; release('wounded', n); n.follow = true; toast('You poured on oil and wine and bandaged his wounds.'); } },
       { text: 'Take him to the Good Rest Inn', dest: () => DOORS.inn, need: ['wounded'], arrive() { release('wounded', off(DOORS.inn, 3, 0)); say('Innkeeper', 'Don’t you worry. I’ll look after him like family.'); } },
     ], after() { release('wounded', off(DOORS.inn, 3, 0)); } },
-  { id: 'loaves', talk: [['Young boy', 'Everyone in the park is so hungry, and all the shops are shut!'], ['Young boy', 'I only have five little loaves and two fish… but you can have them.'], ['You', 'In God’s hands, a little goes a long way.']], title: 'Loaves & Fishes', giver: 'boy',
+  { id: 'loaves', replay: true, talk: [['Young boy', 'Everyone in the park is so hungry, and all the shops are shut!'], ['Young boy', 'I only have five little loaves and two fish… but you can have them.'], ['You', 'In God’s hands, a little goes a long way.']], title: 'Loaves & Fishes', giver: 'boy',
     intro: 'A crowd around Galilee Park has had nothing to eat all day. A young boy has a small lunch. Is it enough?',
     verse: 'They all ate, and were filled. They took up twelve baskets full of that which remained left over from the broken pieces.', ref: 'Matthew 14:20',
     start() { HUNGRY.forEach(n => { n.hidden = false; n.hungry = true; n.happy = false; }); },
@@ -262,7 +284,7 @@ const MISSIONS = [
       { text: 'Find the son at the Far Country Pig Farm', npc: 'son', label: 'Talk', do() { NPC.son.follow = true; say('The younger son', 'I’m no longer worthy to be called his son… but I’ll go home.', 4500); } },
       { text: 'Bring the son home', dest: () => DOORS.father, need: ['son'], arrive() { release('son', off(DOORS.father, 1.6, 0)); NPC.father.a = 0; say('The Father', 'My son was lost, and now he is found! Bring the best robe, let’s feast! 🎉', 5000); } },
     ], after() { release('son', off(DOORS.father, 1.6, 0)); } },
-  { id: 'sick', talk: [['Lydia the baker', 'I’ve baked fresh bread for the patients at Mercy Hospital.'], ['Lydia the baker', 'But I can’t leave the shop. Could you take it, and stay a while with them?'], ['You', 'Of course. Nobody should be lonely when they’re sick.']], title: 'I Was Sick', giver: 'martha',
+  { id: 'sick', replay: true, talk: [['Lydia the baker', 'I’ve baked fresh bread for the patients at Mercy Hospital.'], ['Lydia the baker', 'But I can’t leave the shop. Could you take it, and stay a while with them?'], ['You', 'Of course. Nobody should be lonely when they’re sick.']], title: 'I Was Sick', giver: 'martha',
     intro: 'Lydia the baker has packed fresh bread and fruit for the patients at Mercy Hospital, but she can’t leave the shop. Will you take it and visit them?',
     verse: 'I was naked, and you clothed me. I was sick, and you visited me.', ref: 'Matthew 25:36',
     start() { PATIENTS.forEach(n => { n.hidden = false; n.sick = true; n.happy = false; }); },
@@ -271,7 +293,7 @@ const MISSIONS = [
       { text: 'Take the package to Mercy Hospital', dest: () => DOORS.hospital, arrive() { say('Nurse', 'Oh, how kind! They would love a visitor.'); } },
       { text: d => `Visit and pray with the patients (${d.v || 0}/3)`, many: () => PATIENTS.filter(n => n.sick), label: 'Visit & pray', do(n, d) { n.sick = false; n.happy = true; d.v = (d.v || 0) + 1; floatAt(n, '🙏 Thank you!'); audio.pickup(); }, done: d => d.v >= 3 },
     ], after() { PATIENTS.forEach(n => { n.hidden = true; n.sick = false; }); } },
-  { id: 'race', talk: [['Coach Paul', 'Our rally team needs a test driver, and I hear you’re good behind the wheel!'], ['Coach Paul', 'Take my red car around the course. Hit every checkpoint before the clock runs out.'], ['Coach Paul', 'Run in such a way that you may win!']], title: 'Run the Race', giver: 'coach',
+  { id: 'race', replay: true, talk: [['Coach Paul', 'Our rally team needs a test driver, and I hear you’re good behind the wheel!'], ['Coach Paul', 'Take my red car around the course. Hit every checkpoint before the clock runs out.'], ['Coach Paul', 'Run in such a way that you may win!']], title: 'Run the Race', giver: 'coach',
     intro: 'Coach Paul is training the Kingdom Academy rally team. “Run in such a way that you may win! Take my red car around the course. Hit every checkpoint before time runs out.”',
     verse: 'Don’t you know that those who run in a race all run, but one receives the prize? Run like that, that you may win.', ref: '1 Corinthians 9:24',
     start() { coachCar.own = true; },
@@ -281,7 +303,7 @@ const MISSIONS = [
         check(d) { if (dist(P, RACE[d.cp]) < 8) { d.cp++; audio.pickup(); if (d.cp >= RACE.length) return true; } return false; },
         fail() { toast('Out of time! Walk into Coach Paul’s marker to try again.', 4500); } },
     ], after() { coachCar.own = true; } },
-  { id: 'zacchaeus', title: 'Up a Sycamore Tree', giver: 'zacchaeus',
+  { id: 'zacchaeus', replay: true, title: 'Up a Sycamore Tree', giver: 'zacchaeus',
     talk: [['Zacchaeus', 'Up here! I’m too short to see over the crowd, so I climbed this tree.'], ['Zacchaeus', 'I’ve been a greedy tax collector. I cheated people all over town…'], ['Zacchaeus', 'Today that changes! I want to pay back everyone I cheated, four times over. Will you take me to them?']],
     verse: 'Behold, Lord, half of my goods I give to the poor. If I have wrongfully exacted anything of anyone, I restore four times as much.', ref: 'Luke 19:8',
     start() { VICTIMS.forEach(n => { n.hidden = false; n.owed = true; n.happy = false; }); },
@@ -289,7 +311,7 @@ const MISSIONS = [
       { text: 'Help Zacchaeus down from the tree', npc: 'zacchaeus', label: 'Help him down', do() { const z = NPC.zacchaeus; z.y = 0; z.model.userData.sit = false; z.x += 0.8; z.follow = true; say('Zacchaeus', 'Thank you! Now, let’s make things right.'); } },
       { text: d => `Take Zacchaeus to repay the people he cheated (${d.p || 0}/4)`, many: () => VICTIMS.filter(n => n.owed), need: ['zacchaeus'], label: 'Repay ×4', do(n, d) { n.owed = false; n.happy = true; d.p = (d.p || 0) + 1; floatAt(n, '💰 Paid back ×4!'); vfx.sparkle(n.x, 1.6, n.z); audio.chime(); say(n.name, pick(['Four times over? Praise God!', 'I never thought I’d see this money again!', 'Zacchaeus… you’ve really changed!', 'Now I can pay my rent! Thank you!'])); }, done: d => d.p >= 4 },
     ], after() { VICTIMS.forEach(n => { n.hidden = true; n.owed = false; }); release('zacchaeus', { x: 18.5 * T, z: 40.5 * T }); } },
-  { id: 'ruth', title: 'Ruth’s Harvest', giver: 'ruth',
+  { id: 'ruth', replay: true, title: 'Ruth’s Harvest', giver: 'ruth',
     talk: [['Ruth', 'My mother-in-law Naomi and I came to Bethlehem with nothing.'], ['Ruth', 'Boaz lets me gather the barley the harvesters leave behind. Will you help me before sunset?'], ['You', 'Of course. Let’s gather it together.']],
     verse: 'May Yahweh repay your work, and a full reward be given to you from Yahweh, the God of Israel, under whose wings you have come to take refuge.', ref: 'Ruth 2:12',
     start() { SHEAVES.forEach(q => { q.got = false; q.m.visible = true; }); },
@@ -298,7 +320,7 @@ const MISSIONS = [
         check(d) { for (const q of SHEAVES) if (!q.got && dist(q, P) < (P.car ? 4 : 2.4)) { q.got = true; q.m.visible = false; d.g = (d.g || 0) + 1; audio.pickup(); vfx.sparkle(q.x, 1, q.z); } return (d.g || 0) >= SHEAVES.length; } },
       { text: 'Bring the barley to Ruth', dest: () => NPC.ruth, arrive() { say('Ruth', 'So much! Naomi and I will have bread for weeks. God bless you, and Boaz!'); } },
     ], after() { SHEAVES.forEach(q => q.m.visible = false); } },
-  { id: 'ambulance', title: 'Capernaum Ambulance', giver: 'luke',
+  { id: 'ambulance', replay: true, title: 'Capernaum Ambulance', giver: 'luke',
     talk: [['Doctor Luke', 'Thank goodness you’re here! Three people have collapsed across the city.'], ['Doctor Luke', 'Our ambulance driver is off sick. Take the ambulance, pick them up one at a time and rush them back here.'], ['Doctor Luke', 'Hurry, but drive safely. People are praying for them!']],
     verse: 'He healed many who were sick with various diseases.', ref: 'Mark 1:34',
     start() { ambCar.own = true; const far = CURBS.filter(p => dist(p, DOORS.hospital) > 70).sort(() => Math.random() - 0.5); const pts = []; for (const p of far) { if (pts.every(q => dist(q, p) > 60)) pts.push(p); if (pts.length === 3) break; } AMBP.forEach((n, i) => { n.x = pts[i].x; n.z = pts[i].z; n.hidden = false; n.pose = 'lying'; poseLying(n.model, true); }); },
@@ -313,7 +335,7 @@ const MISSIONS = [
           return false;
         }, fail() { AMBP.forEach(n => n.hidden = true); toast('Out of time! Doctor Luke’s team took over. Try again at the hospital.', 4500); } },
     ], after() { AMBP.forEach(n => n.hidden = true); ambCar.own = true; } },
-  { id: 'jonah', title: 'Jonah, Come Back!', giver: 'captain',
+  { id: 'jonah', replay: true, title: 'Jonah, Come Back!', giver: 'captain',
     talk: [['Captain Tarshish', 'A man called Jonah paid to sail far away… but God sent a storm, and we ended up back here!'], ['Captain Tarshish', 'He says God told him to go to Nineveh, but he keeps running away. There he goes!'], ['Captain Tarshish', 'Catch him, on foot, mind. He dodges cars. Then put him on the bus to Nineveh.']],
     verse: 'So Jonah arose, and went to Nineveh, according to Yahweh’s word.', ref: 'Jonah 3:3',
     start() { const j = NPC.jonah; j.hidden = false; j.x = 58 * T; j.z = 52.4 * T; j.follow = false; },
@@ -321,7 +343,7 @@ const MISSIONS = [
       { text: 'Catch Jonah! (chase him on foot)', custom: true, target: () => NPC.jonah, check() { const j = NPC.jonah; if (!P.car && dist(P, j) < 2.3) { j.follow = true; j.speed = 3.6; say('Jonah', 'Alright, alright! I’ll go to Nineveh… I’m tired of running.'); audio.chime(); return true; } return false; } },
       { text: 'Take Jonah to the bus stop for Nineveh', dest: () => busStop(), need: ['jonah'], arrive() { release('jonah', busStop()); NPC.jonah.hidden = true; say('Jonah', 'Thank you for not giving up on me. Nineveh, here I come!'); } },
     ], after() { NPC.jonah.hidden = true; } },
-  { id: 'feast', title: 'Martha’s Big Dinner', giver: 'marthaB',
+  { id: 'feast', replay: true, title: 'Martha’s Big Dinner', giver: 'marthaB',
     talk: [['Martha of Bethany', 'Jesus is coming to dinner tonight and I have so much to do!'], ['Martha of Bethany', 'My sister Mary just sits there listening to Him… Could you fetch fish, olive oil and grapes from the market sellers?'], ['Mary of Bethany', 'Martha, come and sit with us for a moment…']],
     verse: 'Martha, Martha, you are anxious and troubled about many things, but one thing is needed. Mary has chosen the good part, which will not be taken away from her.', ref: 'Luke 10:41-42',
     start() { VENDORS.forEach(v => { v.bought = false; }); },
@@ -329,6 +351,51 @@ const MISSIONS = [
       { text: d => `Buy food from the market sellers (${d.b || 0}/3)`, many: () => VENDORS.filter(v => !v.bought), label: 'Buy', do(n, d) { n.bought = true; d.b = (d.b || 0) + 1; floatAt(n, n.vendE + ' Bought!'); audio.pickup(); say(n.name, pick(['Freshest in town! Enjoy your feast!', 'For Martha? Then I’ll add a little extra!', 'God bless your dinner!'])); }, done: d => d.b >= 3 },
       { text: 'Bring the food back to Martha in Bethany', dest: () => NPC.marthaB, arrive() { say('Martha of Bethany', 'Thank you! You know… maybe I’ll sit down and listen too, like Mary.', 5000); NPC.marthaB.model.userData.sit = true; NPC.marthaB.x = NPC.mary.x + 1.4; } },
     ], after() { NPC.marthaB.model.userData.sit = true; NPC.marthaB.x = NPC.mary.x + 1.4; } },
+  { id: 'noah', replay: true, title: 'Two by Two', giver: 'noah',
+    talk: [['Noah', 'Look at those clouds! A great storm is coming, and the animals are scattered all over the city.'], ['Noah', 'God told me to bring them in two by two: sheep, pigs and goats. My old legs are too slow!'], ['Noah', 'Lead them to the ark on foot before the storm breaks. Animals won’t get in a car!'], ['You', 'Leave it to me, Noah. Two by two!']],
+    verse: 'I do set my rainbow in the cloud, and it will be a sign of a covenant between me and the earth.', ref: 'Genesis 9:13',
+    start() { const sp = ANIMAL_SPOTS.slice().sort(() => Math.random() - 0.5); ANIMALS.forEach((n, i) => { const p = spotNear(sp[i][0], sp[i][1]); release(n.id, p); n.hx = p.x; n.hz = p.z; n.noCar = true; n.a = Math.random() * 6; }); weather.storm(true); say('Noah', 'Hurry! I can feel the first drops already!'); },
+    steps: [
+      { text: d => `Find the animals and lead them, on foot (${d.n || 0}/6)`, many: () => ANIMALS.filter(n => !n.follow), label: 'Lead 🐾', timer: 150,
+        do(n, d) { n.follow = true; d.n = (d.n || 0) + 1; floatAt(n, ['🐑 Baa!', '🐖 Oink!', '🐐 Meh-eh!'][['sheep', 'pig', 'goat'].indexOf(n.kind)]); audio.pickup(); if (d.n === 6) say('Noah', 'That’s all of them! Now bring them to the ark!'); }, done: d => d.n >= 6,
+        fail() { ANIMALS.forEach(n => { n.follow = false; n.hidden = true; }); weather.storm(false); toast('The animals scattered in the storm! Talk to Noah to try again.', 4500); } },
+      { text: 'Lead the animals up the ramp into the ark', dest: () => DOORS.ark, need: ANIMALS.map(n => n.id), timer: 60,
+        arrive() { ANIMALS.forEach(n => { n.follow = false; n.hidden = true; }); vfx.sparkle(DOORS.ark.x, 2, DOORS.ark.z - 3, '#fff1c4', 30); say('Noah', 'All safe inside! The Lord shut the door. Now we wait for the rain to pass…', 5000); setTimeout(() => weather.storm(false), 20000); },
+        fail() { ANIMALS.forEach(n => { n.follow = false; n.hidden = true; }); weather.storm(false); toast('Out of time! Talk to Noah to try again.', 4500); } },
+    ], after() { ANIMALS.forEach(n => { n.follow = false; n.hidden = true; }); } },
+  { id: 'coin', replay: true, title: 'The Lost Coin', giver: 'hannah',
+    talk: [['Hannah', 'I had ten silver coins, my wedding gift, and now there are only nine!'], ['Hannah', 'I was shopping in Cana Market Square. It must have rolled away somewhere between the stalls.'], ['Hannah', 'Please help me look! Search on foot. I’ll shout if you’re getting warmer.']],
+    verse: 'Rejoice with me, for I have found the drachma which I had lost.', ref: 'Luke 15:9',
+    start() { const ms = SITES.market; let p = null; for (let k = 0; k < 200 && !p; k++) { const x = (ms.ox + 1 + Math.random() * 8) * T, z = (ms.oy + 1 + Math.random() * 8) * T; if (tileAt(x, z) === PZ && !blocked(x, z, 0.5) && dist({ x, z }, ms) > 6) p = { x, z }; } p = p || { x: ms.x + 9, z: ms.z + 9 }; COIN.x = p.x; COIN.z = p.z; COIN.m.position.set(p.x, 0.18, p.z); COIN.m.visible = true; COIN.got = false; },
+    steps: [
+      { text: () => { if (P.car) return 'Park and search Cana Market Square on foot'; const d = dist(P, COIN); return d > 40 ? 'Search Cana Market Square on foot' : `Search the square for the coin: ${warmth(d)}`; }, custom: true,
+        target: () => dist(P, SITES.market) > 34 || P.car ? SITES.market : null,
+        check() { if (P.car) return false; const d = dist(P, COIN); COIN.ping -= 1 / 60; if (d < 30 && COIN.ping <= 0) { COIN.ping = clamp(d / 12, 0.22, 2.2); audio.tone(clamp(1400 - d * 30, 500, 1400), 0.05, 'sine', 0.04); } if (d < 1.5) { COIN.got = true; COIN.m.visible = false; vfx.sparkle(COIN.x, 0.6, COIN.z, '#ffffff', 24); audio.chime(); say('', '🪙 You found the silver coin!'); return true; } return false; } },
+      { text: 'Take the coin back to Hannah', dest: () => NPC.hannah, arrive() { vfx.confetti(NPC.hannah.x, NPC.hannah.z); say('Hannah', 'My coin! Everyone, come and rejoice with me! I’ve found it!', 5000); } },
+    ], after() { COIN.m.visible = false; } },
+  { id: 'wall', replay: true, title: 'Rebuild the Wall', giver: 'nehemiah',
+    talk: [['Nehemiah', 'The wall of Jerusalem lies in ruins, and its gates have been burned.'], ['Nehemiah', 'Come, let us rebuild it! Fetch bricks from the Brickyard next door. Your car can carry two loads at once.'], ['Nehemiah', 'Our enemies laugh at us, but the God of heaven will give us success!'], ['You', 'Let’s rise up and build!']],
+    verse: 'So the wall was finished… When all our enemies heard of it… they perceived that this work was done by our God.', ref: 'Nehemiah 6:15-16',
+    start() { WALL.reset(); },
+    steps: [
+      { text: d => d.carry ? `Carry the bricks to the wall (${d.k || 0}/6 built)` : `Collect bricks from the Brickyard (${d.k || 0}/6 built)`, custom: true, timer: 170,
+        target: d => d.carry ? (s => ({ x: s.x, z: s.z + 4.6 }))(SITES.wall.segs[d.k || 0]) : DOORS.yard,
+        next: d => d.carry ? null : (s => s && ({ x: s.x, z: s.z + 4.6 }))(SITES.wall.segs[d.k || 0]),
+        check(d) {
+          d.k = d.k || 0; const sp = Math.abs(P.speed);
+          if (!d.carry && dist(P, DOORS.yard) < (P.car ? 8 : 4) && sp < 3) { d.carry = P.car ? Math.min(2, 6 - d.k) : 1; audio.pickup(); toast(P.car ? '🧱 Two loads of bricks in the car!' : '🧱 You pick up a load of bricks.', 1800); if (!P.car) { P.model.add(LOAD); LOAD.visible = true; P.model.userData.carry = true; } }
+          const s = SITES.wall.segs[d.k];
+          if (d.carry && s && Math.hypot(P.x - s.x, P.z - (s.z + 4.6)) < (P.car ? 8 : 4.2) && sp < 3) {
+            while (d.carry > 0 && d.k < 6) { WALL.build(d.k); d.k++; d.carry--; } d.carry = 0; LOAD.visible = false; P.model.userData.carry = false;
+            audio.chime(); vfx.dust(s.x, s.z + 1); floatAt(P, `🧱 ${d.k}/6`);
+            if (d.k >= 6) return true;
+            say('Nehemiah', pick(['The work is great, but our God is greater!', 'Keep going! Every stone counts!', 'They said a fox could knock it down. Not anymore!', 'Half the wall is joined together!']), 2600);
+          }
+          return false;
+        },
+        fail() { WALL.reset(); LOAD.visible = false; P.model.userData.carry = false; toast('Out of time! Talk to Nehemiah to try again.', 4500); } },
+      { text: 'Report back to Nehemiah', dest: () => NPC.nehemiah, arrive() { vfx.confetti(NPC.nehemiah.x, NPC.nehemiah.z); say('Nehemiah', 'The wall is finished! This work was done by our God. Let’s celebrate!', 5000); } },
+    ], after() { WALL.complete(); LOAD.visible = false; P.model.userData.carry = false; } },
 ];
 const XM = XMAS ? buildChristmas(scene, Wd, T) : null;
 if (XMAS) {
@@ -349,15 +416,19 @@ for (const m of MISSIONS) {
 }
 let M = null;
 const curStep = () => M ? M.def.steps[M.i] : null;
-function startMission(m) { if (RIDES.active) endRides(); M = { def: m, i: 0, data: {}, timer: null }; m.start && m.start(); enterStep(); banner(m.title, 'Mission started', 'start'); }
+function startMission(m, replay) { if (RIDES.active) endRides(); if (S.wp && dist(S.wp, NPC[m.giver]) < 12) S.wp = null; M = { def: m, i: 0, data: {}, timer: null, el: 0, replay: !!replay }; m.start && m.start(); enterStep(); banner(m.title, 'Mission started', 'start'); }
 function enterStep() { const s = curStep(); M.timer = s.timer ? s.timer * (has('patience') ? 1.3 : 1) : null; s.enter && s.enter(M.data); if (s.timer) toast(`⏱ You have ${s.timer} seconds!`); }
 function advance() { M.i++; if (M.i >= M.def.steps.length) completeMission(); else { audio.chime(); enterStep(); } }
 function completeMission() {
-  const m = M.def; M = null; done.add(m.id); m.after && m.after();
-  S.grace += 50; saveGame(); audio.passed(); fruitHint(); vfx.confetti(P.x, P.z); vfx.sparkle(P.x, 1.5, P.z, '#ffd46b', 30);
-  banner('MISSION PASSED', '+50 Grace');
-  setTimeout(() => modal(`<h2>${m.title}</h2><blockquote>“${m.verse}”<cite>${m.ref} (WEB)</cite></blockquote>`, [{ label: 'Continue', fn: () => { if (done.size === MISSIONS.length) finale(); } }]), 2300);
+  const m = M.def, el = M.el, replay = M.replay, first = !done.has(m.id); M = null; done.add(m.id); m.after && m.after();
+  const g = replay && !first ? 20 : 50; S.grace += g; S.best = S.best || {}; let rec = '';
+  if (TIMED[m.id]) { const prev = S.best[m.id]; if (!prev || el < prev) { S.best[m.id] = el; rec = prev ? `<p class="rec">🏁 New best time: <b>${fmtT(el)}</b> (was ${fmtT(prev)})</p>` : `<p class="rec">🏁 Time: <b>${fmtT(el)}</b></p>`; } else rec = `<p class="rec">🏁 Time: <b>${fmtT(el)}</b> · Best: ${fmtT(prev)}</p>`; }
+  saveGame(); audio.passed(); fruitHint(); vfx.confetti(P.x, P.z); vfx.sparkle(P.x, 1.5, P.z, '#ffd46b', 30);
+  banner('MISSION PASSED', `+${g} Grace`);
+  setTimeout(() => modal(`<h2>${m.title}</h2>${rec}<blockquote>“${m.verse}”<cite>${m.ref} (WEB)</cite></blockquote>`, [{ label: 'Continue', fn: () => { if (first && done.size === MISSIONS.length) finale(); } }]), 2300);
 }
+const TIMED = { race: 1, ambulance: 1, noah: 1, wall: 1 };
+const fmtT = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 function finale() { modal(`<h2>Well done, good and faithful servant!</h2><p>You’ve finished every story mission in Kingdom Streets. Keep exploring: find all 12 hidden scrolls, give Good Neighbour rides, and help anyone with a bubble over their head.</p><blockquote>“…because you did it to one of the least of these my brothers, you did it to me.”<cite>Matthew 25:40 (WEB)</cite></blockquote>`, [{ label: 'Keep exploring' }]); }
 function failMission() { const s = curStep(), m = M.def; M = null; s.fail && s.fail(); m.cool = true; audio.fail(); banner('MISSION FAILED', 'Try again', 'fail'); }
 const withPlayer = n => n.riding || n.carried || (!P.car && dist(n, P) < 10);
@@ -365,6 +436,7 @@ function objective() {
   if (!M) {
     if (EV) return evObjective();
     if (RIDES.active && RIDES.fare) return RIDES.state === 'pickup' ? { text: 'Pick up the person waving 🙋', tgt: RIDES.fare, title: 'Good Neighbour Rides', ride: 1 } : { text: `Drive them to ${RIDES.destName}`, tgt: RIDES.dest, title: 'Good Neighbour Rides', ride: 1 };
+    if (S.wp) return { text: S.wp.label ? `Head to ${S.wp.label}` : 'Head to your waypoint 📍', tgt: S.wp, title: 'GPS', wp: 1 };
     return null;
   }
   const s = curStep(), title = M.def.title;
@@ -435,6 +507,8 @@ addEventListener('keydown', e => {
   const k = e.key.toLowerCase(); if (keys[k]) { if (k.startsWith('arrow') || k === ' ') e.preventDefault(); return; }
   keys[k] = true; audio.init();
   if (!playing) return;
+  if (photo.on) { if (k === 'escape') closePhoto(); if (k === ' ' || k === 'enter') photo.shot = true; return; }
+  if (garaging) { if (k === 'escape') closeGarage(); return; }
   if (cine) { if (k === 'e' || k === 'enter' || k === ' ') { e.preventDefault(); if (cineLast()) endCine(0); else advanceCine(); } if (k === 'escape') endCine(cine.choices.length - 1); return; }
   if (bigOpen) { if (k === 'm' || k === 'escape') closeBig(); return; }
   if (k === 'm' && !paused) { openBig(); return; }
@@ -455,8 +529,8 @@ addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 const joy = { id: null, bx: 0, by: 0, x: 0, y: 0 }, look = { id: null, lx: 0, ly: 0 };
 const cv = $('c');
 cv.addEventListener('pointerdown', e => {
-  audio.init(); if (paused) return;
-  if (e.pointerType !== 'mouse' && e.clientX < innerWidth * 0.45 && joy.id === null) {
+  audio.init(); if (paused && !photo.on && !garaging) return;
+  if (!photo.on && !garaging && e.pointerType !== 'mouse' && e.clientX < innerWidth * 0.45 && joy.id === null) {
     joy.id = e.pointerId; joy.bx = e.clientX; joy.by = e.clientY; joy.x = joy.y = 0;
     const jb = $('joy'); jb.style.left = e.clientX + 'px'; jb.style.top = e.clientY + 'px'; jb.classList.add('on'); $('knob').style.transform = 'translate(-50%,-50%)';
   } else if (look.id === null) { look.id = e.pointerId; look.lx = e.clientX; look.ly = e.clientY; }
@@ -475,7 +549,7 @@ cv.addEventListener('pointermove', e => {
 });
 const endPtr = e => { if (e.pointerId === joy.id) { joy.id = null; joy.x = joy.y = 0; $('joy').classList.remove('on'); } if (e.pointerId === look.id) look.id = null; };
 cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
-cv.addEventListener('wheel', e => { cam.zoom = clamp(cam.zoom * (e.deltaY > 0 ? 1.1 : 0.9), 0.55, 1.8); e.preventDefault(); }, { passive: false });
+cv.addEventListener('wheel', e => { if (photo.on) photo.r = clamp(photo.r * (e.deltaY > 0 ? 1.1 : 0.9), 2.2, 40); else cam.zoom = clamp(cam.zoom * (e.deltaY > 0 ? 1.1 : 0.9), 0.55, 1.8); e.preventDefault(); }, { passive: false });
 function nextStation() { const i = STATIONS.findIndex(x => x.id === audio.station); const st = STATIONS[(i + 1) % STATIONS.length]; audio.station = st.id; audio.radioOn = st.id !== 'off'; settings.station = st.id; store.set('ks-settings', settings); toast('📻 ' + st.name + (st.sub ? ' · ' + st.sub : ''), 1800); }
 const hold = {};
 for (const id of ['act', 'brake', 'horn', 'jump', 'rides', 'menuBtn']) {
@@ -500,7 +574,7 @@ const cam = { yaw: 0, pitch: 0.3, dist: 6, zoom: 1, lastDrag: -99, shake: 0, tx:
 /* ---------------- actions ---------------- */
 function enterCar(c) {
   audio.door(); P.car = c; P.model.visible = false; halo.visible = false; c.m.add(headSpot); c.m.add(headSpot.target); audio.init();
-  for (const n of npcs) if (n.follow && !n.carried && dist(n, P) < 12) n.riding = true;
+  for (const n of npcs) if (n.follow && !n.carried && !n.noCar && dist(n, P) < 12) n.riding = true;
   cam.lastDrag = -99;
 }
 function exitCar() {
@@ -572,7 +646,7 @@ function updatePlayerCar(dt, iv) {
   else { fwd -= fwd * 0.3 * dt; fwd -= Math.sign(fwd) * Math.min(Math.abs(fwd), 1.4 * dt); }
   if (hb) fwd -= fwd * 2.2 * dt;
   const slip = Math.abs(lat);
-  lat *= Math.exp(-(hb ? 1.4 : SC ? 13 : 9) * dt);
+  lat *= Math.exp(-(hb ? 1.4 : SC ? 13 : 9) * (1 - weather.wet * 0.3) * dt);
   const skidding = (slip > 2.2 && Math.abs(fwd) > 5) || (hb && Math.abs(fwd) > 6) || (thr < -0.05 && fwd > 11);
   audio.screech(skidding ? Math.min(1, (slip + Math.abs(fwd) * 0.1) / 8) : 0);
   c.fxT -= dt;
@@ -699,6 +773,7 @@ function updateNPCs(dt) {
       if (n.carried) { n.x = P.x; n.z = P.z; n.riding = !!P.car; continue; }
       if (n.riding) { n.x = P.x; n.z = P.z; continue; }
       const tgt = P.car || P, d = dist(n, tgt);
+      if (P.car && n.noCar) { n.mv = 0; continue; }
       if (P.car && d < 5.5 && Math.abs(P.speed) < 2) { n.riding = true; toast(n.name + ' got in the car.', 1500); audio.pickup(); continue; }
       if (d > (P.car ? 2 : 2.2)) {
         n.a = Math.atan2(tgt.z - n.z, tgt.x - n.x);
@@ -715,6 +790,12 @@ function updateNPCs(dt) {
     if (P.car && dist(P.car, sh) < 16 && !has('peace')) { sh.a = Math.atan2(sh.z - P.car.z, sh.x - P.car.x); spd = 5; if (!sheepHint) { sheepHint = true; toast('She’s scared of the car! Get out and walk to her.'); } }
     else if (Math.random() < 0.01) sh.a = Math.random() * 6.28;
     if (moveEnt(sh, Math.cos(sh.a) * spd * dt, Math.sin(sh.a) * spd * dt, 0.5)) sh.a += 2.2; sh.mv = spd;
+  }
+  if (M && M.def.id === 'noah') for (const n of ANIMALS) {
+    if (n.follow || n.hidden) continue; let spd = 0.7;
+    if (P.car && dist(P.car, n) < 14 && !has('peace')) { n.a = Math.atan2(n.z - P.car.z, n.x - P.car.x); spd = 4.5; }
+    else { if (Math.random() < 0.012) n.a = Math.random() * 6.28; if (Math.hypot(n.x - n.hx, n.z - n.hz) > 7) n.a = Math.atan2(n.hz - n.z, n.hx - n.x); }
+    const nx = n.x + Math.cos(n.a) * spd * dt, nz = n.z + Math.sin(n.a) * spd * dt; if (pedOK(nx, nz, 'sheep')) { n.x = nx; n.z = nz; n.mv = spd; } else n.a += 2.2;
   }
   // Jonah runs away
   const J = NPC.jonah;
@@ -743,7 +824,7 @@ function updateMissions(dt) {
     return;
   }
   const s = curStep();
-  if (M.timer != null) { M.timer -= dt; if (M.timer <= 0) { failMission(); return; } }
+  M.el += dt; if (M.timer != null) { M.timer -= dt; if (M.timer <= 0) { failMission(); return; } }
   if (s.dest) { const dd = s.dest(); if (dist(P, dd) < (P.car ? 8 : 4.5) && (s.need || []).every(id => withPlayer(NPC[id]))) { s.arrive(M.data); advance(); } }
   if (s.custom && s.check(M.data)) advance();
 }
@@ -782,10 +863,11 @@ function update(dt, t) {
   emoteT -= dt; { const u = P.model.userData; u.wave = emoteT > 0 && myEmote === 'wave'; u.cheer = emoteT > 0 && myEmote === 'cheer'; u.pray = emoteT > 0 && myEmote === 'pray'; }
   const siren = P.car === ambCar && M && M.def.id === 'ambulance'; audio.siren(siren); if (ambCar.m.userData.bar) ambCar.m.userData.bar.emissiveIntensity = siren ? (Math.sin(performance.now() / 90) > 0 ? 3 : 0.2) : 0.6;
   updateDistrict();
+  if (S.wp && !M && dist(P, S.wp) < (P.car ? 12 : 6)) { S.wp = null; audio.chime(); toast('📍 You’ve arrived!', 2200); }
   updateTut(dt);
 }
 let curDistrict = null, areaTimer = 0;
-function updateDistrict() { const d = districtAt(P.x, P.z); if (d !== curDistrict) { curDistrict = d; dailyEvent('district', 1, d); const el = $('area'); el.innerHTML = `<b>${d}</b><span>${DISTRICT_SUB[d] || ''}</span>`; el.classList.add('on'); clearTimeout(areaTimer); areaTimer = setTimeout(() => el.classList.remove('on'), 3500); } }
+function updateDistrict() { const d = districtAt(P.x, P.z); if (d !== curDistrict) { curDistrict = d; dailyEvent('district', 1, d); S.visited = S.visited || []; if (!S.visited.includes(d)) S.visited.push(d); const el = $('area'); el.innerHTML = `<b>${d}</b><span>${DISTRICT_SUB[d] || ''}</span>`; el.classList.add('on'); clearTimeout(areaTimer); areaTimer = setTimeout(() => el.classList.remove('on'), 3500); } }
 let tutT = 0;
 const TUT = [
   () => isTouch ? 'Drag your left thumb to walk. Your blue car ■ is parked just ahead.' : 'Use the ARROW KEYS to walk: ↑ forward, ← → turn. Your blue car ■ is parked just ahead.',
@@ -801,6 +883,7 @@ function updateTut(dt) {
 }
 
 /* ---------------- sync visuals ---------------- */
+const _pm = new THREE.Matrix4(), _frus = new THREE.Frustum(), _sph = new THREE.Sphere(new THREE.Vector3(), 1.3); let frameN = 0;
 function syncVisuals(dt, t) {
   const vd = Q.view, near = (o, r = vd) => Math.abs(o.x - P.x) < r && Math.abs(o.z - P.z) < r;
   // player
@@ -818,10 +901,17 @@ function syncVisuals(dt, t) {
   }
   headSpot.intensity = P.car ? night * 60 : 0;
   // peds
-  for (const p of peds) {
+  _pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); _frus.setFromProjectionMatrix(_pm); frameN++;
+  let animN = 0;
+  for (let i = 0; i < peds.length; i++) {
+    const p = peds[i];
     const vis = near(p); p.model.visible = vis; if (!vis) continue;
     p.model.position.set(p.x, 0.18, p.z); p.model.rotation.y = -p.a;
-    if (p.kind === 'ped') animatePerson(p.model, p.sp, dt); else { const u = p.model.userData; u.phase += dt * p.sp * 6; u.body.position.y = (p.kind === 'pig' ? 0.55 : 0.75) + Math.abs(Math.sin(u.phase)) * 0.06; }
+    _sph.center.set(p.x, 1, p.z); const inView = _frus.intersectsSphere(_sph), far = Math.abs(p.x - camera.position.x) + Math.abs(p.z - camera.position.z) > 70;
+    p.adt = (p.adt || 0) + dt;
+    if (!inView || (far && (frameN + i) % 3)) continue;
+    const adt = p.adt; p.adt = 0; animN++;
+    if (p.kind === 'ped') animatePerson(p.model, p.sp, adt); else { const u = p.model.userData; u.phase += adt * p.sp * 6; u.body.position.y = (p.kind === 'pig' ? 0.55 : 0.75) + Math.abs(Math.sin(u.phase)) * 0.06; }
   }
   // npcs
   const showGiver = !M && playing;
@@ -837,7 +927,8 @@ function syncVisuals(dt, t) {
     if (bub) { } else if (n.hungry) bub = ['🍽️']; else if (n.sick) bub = ['🤒']; else if (n.happy) bub = ['😊'];
     else if (showGiver && MISSIONS.some(m => m.giver === n.id && !done.has(m.id))) bub = ['⭐', '#ffd46b'];
     n.bubble.visible = !!bub; if (bub && n.bubble.userData.e !== bub[0]) { setBubble(n.bubble, bub[0], bub[1]); n.bubble.userData.e = bub[0]; }
-    if (bub) n.bubble.position.y = (n.kind === 'sheep' ? 2.3 : 3.0) + Math.sin(t * 3) * 0.12;
+    if (bub) n.bubble.position.y = (n.animal ? 2.3 : 3.0) + Math.sin(t * 3) * 0.12;
+    if (n.animal && n.model.userData.body) { const u = n.model.userData; u.phase += dt * n.mv * 6; u.body.position.y = (n.kind === 'pig' ? 0.55 : 0.75) + Math.abs(Math.sin(u.phase)) * (n.mv ? 0.07 : 0); }
   }
   // ride fare
   if (RIDES.fare && RIDES.state === 'pickup') { const f = RIDES.fare; f.model.position.set(f.x, 0.18, f.z); f.model.rotation.y = -f.a; f.model.userData.wave = true; animatePerson(f.model, 0, dt); }
@@ -866,6 +957,17 @@ function updateCamera(dt) {
     const a = tnow * 0.045, cx = 140, cz = 128;
     camera.position.set(cx + Math.cos(a) * 165, 112 + Math.sin(tnow * 0.13) * 8, cz + Math.sin(a) * 165); camera.lookAt(cx, 0, cz);
     cam.introFrom = camera.position.clone(); cam.intro = 1.8; return;
+  }
+  if (garaging) {
+    const narrow = innerWidth < 760, c = myCar; garageA += dt * 0.25;
+    camWant.set(c.x + Math.cos(garageA) * (narrow ? 9 : 7.5), narrow ? 3.4 : 2.6, c.z + Math.sin(garageA) * (narrow ? 9 : 7.5));
+    camera.position.lerp(camWant, Math.min(1, dt * 3)); camera.lookAt(c.x, narrow ? -0.6 : 0.6, c.z); return;
+  }
+  if (photo.on) {
+    const t = P.car || P, cy = (P.car ? 1 : 1.2) + (P.y || 0), cp = Math.cos(cam.pitch);
+    camWant.set(t.x - Math.cos(cam.yaw) * cp * photo.r, cy + Math.sin(cam.pitch) * photo.r, t.z - Math.sin(cam.yaw) * cp * photo.r);
+    if (camWant.y < 0.3) camWant.y = 0.3;
+    camera.position.lerp(camWant, Math.min(1, dt * 6)); camera.lookAt(t.x, cy, t.z); return;
   }
   if (creating) {
     const narrow = innerWidth < 760, r = narrow ? 5.4 : 3.4, side = narrow ? 0 : 0.9;
@@ -935,7 +1037,9 @@ function drawBig(ob) {
   const dot = (p, col, r, txt) => { bctx.fillStyle = '#000'; bctx.beginPath(); bctx.arc(p.x * k, p.z * k, (r + 2) * dpr, 0, 7); bctx.fill(); bctx.fillStyle = col; bctx.beginPath(); bctx.arc(p.x * k, p.z * k, r * dpr, 0, 7); bctx.fill(); if (txt) { bctx.fillStyle = '#000'; bctx.font = `900 ${r * 1.3 * dpr}px Nunito`; bctx.fillText(txt, p.x * k, p.z * k + dpr); bctx.font = `800 ${11 * dpr}px Nunito, sans-serif`; } };
   if (!M) for (const m of MISSIONS) if (!done.has(m.id)) dot(NPC[m.giver], '#ffd46b', 9, '★');
   if (!P.car) dot(myCar, '#3a86ff', 6);
-  if (ob && ob.tgt) dot(ob.tgt, ob.ride ? '#5cff8f' : '#5ec8ff', 9, '!');
+  for (const op of online.players.values()) dot(op, '#ff6ad5', 6);
+  if (S.wp && !(ob && ob.wp)) dot(S.wp, '#c77dff', 8, '📍');
+  if (ob && ob.tgt) dot(ob.tgt, ob.ride ? '#5cff8f' : ob.wp ? '#c77dff' : '#5ec8ff', 9, ob.wp ? '📍' : '!');
   bctx.save(); bctx.translate(P.x * k, P.z * k); bctx.rotate(P.a); bctx.fillStyle = '#fff'; bctx.strokeStyle = '#000'; bctx.lineWidth = 2.5 * dpr; bctx.beginPath(); bctx.moveTo(12 * dpr, 0); bctx.lineTo(-8 * dpr, -8 * dpr); bctx.lineTo(-4 * dpr, 0); bctx.lineTo(-8 * dpr, 8 * dpr); bctx.closePath(); bctx.stroke(); bctx.fill(); bctx.restore();
 }
 function drawRadar(ob) {
@@ -963,7 +1067,8 @@ function drawRadar(ob) {
   if (!M) for (const m of MISSIONS) if (!done.has(m.id)) blip(NPC[m.giver], '#ffd46b', 5, true);
   if (!P.car) { blip(myCar, '#3a86ff', 3.6, true, 'sq'); }
   if (ob && ob.next) blip(ob.next, '#9fdcff', 3, true);
-  if (ob && ob.tgt) blip(ob.tgt, ob.ride ? '#5cff8f' : '#5ec8ff', 5.5, true);
+  for (const op of online.players.values()) blip(op, '#ff6ad5', 3.4, false);
+  if (ob && ob.tgt) blip(ob.tgt, ob.ride ? '#5cff8f' : ob.wp ? '#c77dff' : '#5ec8ff', 5.5, true);
   const nq = toR({ x: P.x, z: P.z - 1e4 }, true); rctx.font = '800 15px Nunito, sans-serif'; rctx.textAlign = 'center'; rctx.textBaseline = 'middle'; rctx.fillStyle = '#000'; rctx.beginPath(); rctx.arc(nq[0], nq[1], 9, 0, 7); rctx.fill(); rctx.fillStyle = '#fff'; rctx.fillText('N', nq[0], nq[1] + 1);
   rctx.save(); rctx.translate(Rr, Rr); rctx.rotate(P.a - cam.yaw - Math.PI / 2);
   rctx.fillStyle = '#fff'; rctx.strokeStyle = '#000'; rctx.lineWidth = 2; rctx.beginPath(); rctx.moveTo(9, 0); rctx.lineTo(-6, -6); rctx.lineTo(-3, 0); rctx.lineTo(-6, 6); rctx.closePath(); rctx.rotate(0); rctx.stroke(); rctx.fill();
@@ -1007,16 +1112,18 @@ function pauseMenu() {
     <div class="stats"><div><b>${S.grace}</b>Grace</div><div><b>${S.emergencies || 0}</b>Rescues</div><div><b>${done.size}/${MISSIONS.length}</b>Missions</div><div><b>${scrollsGot.size}/12</b>Scrolls</div><div><b>${S.deeds}</b>Deeds</div><div><b>${S.rides}</b>Rides</div></div>
     <div class="row"><span>Graphics</span><div>${qb}</div></div>
     <div class="row"><span>Time of day</span><div>${tb}</div></div>
+    <div class="row"><span>Weather</span><div>${['auto', 'clear', 'rain'].map(q => `<button class="chip${(settings.weather || 'auto') === q ? ' on' : ''}" data-w="${q}">${q}</button>`).join('')}</div></div>
     <div class="row"><span>Sound</span><div><button class="chip${settings.sound ? ' on' : ''}" id="sndT">${settings.sound ? 'on' : 'off'}</button></div></div>
     <div class="row"><span>Christmas</span><div><button class="chip${XMAS ? ' on' : ''}" id="xmT">${XMAS ? 'on' : 'off'}</button>${XMAS ? `<button class="chip${settings.snow ? ' on' : ''}" id="snT">snow ${settings.snow ? 'on' : 'off'}</button>` : ''}</div></div>
     <div class="row"><span>Music volume</span><div><input type="range" id="musV" min="0" max="1" step="0.05" value="${settings.music}" aria-label="Music volume"></div></div>
     <div class="row"><span>Music on foot</span><div><button class="chip${settings.footMusic ? ' on' : ''}" id="footT">${settings.footMusic ? 'on' : 'off'}</button></div></div>
     <div class="row"><span>Car radio</span><div>${STATIONS.map(st => `<button class="chip${audio.station === st.id ? ' on' : ''}" data-st="${st.id}">${st.id === 'off' ? 'Off' : st.name}</button>`).join('')}</div></div>
     <p class="small">${installEvt ? '<button class="chip on" id="inst">Install as app</button>' : ios ? 'To install: tap Share, then “Add to Home Screen”.' : 'Tip: use your browser’s “Install app” option to add Kingdom Streets to your home screen.'}</p>`,
-    [{ label: 'Resume' }, { label: '🍇 Fruit of the Spirit', ghost: true, keep: true, fn: fruitMenu }, { label: '📅 Daily', ghost: true, keep: true, fn: dailyMenu }, { label: '📜 Scroll journal', ghost: true, keep: true, fn: journalMenu }, { label: '🌐 Play online', ghost: true, keep: true, fn: onlineMenu }, { label: '👤 Edit character', ghost: true, keep: true, fn: () => { closeModal(); openCreator(false); } }, { label: 'New game', ghost: true, keep: true, fn: confirmNew }], { cls: 'menu' });
+    [{ label: 'Resume' }, { label: '⭐ Missions', ghost: true, keep: true, fn: missionsMenu }, { label: '🏆 Achievements', ghost: true, keep: true, fn: achMenu }, { label: '📷 Photo mode', ghost: true, keep: true, fn: openPhoto }, { label: '🎨 Garage', ghost: true, keep: true, fn: openGarage }, { label: '🍇 Fruit of the Spirit', ghost: true, keep: true, fn: fruitMenu }, { label: '📅 Daily', ghost: true, keep: true, fn: dailyMenu }, { label: '📜 Scroll journal', ghost: true, keep: true, fn: journalMenu }, { label: '🌐 Play online', ghost: true, keep: true, fn: onlineMenu }, { label: '👤 Edit character', ghost: true, keep: true, fn: () => { closeModal(); openCreator(false); } }, { label: 'New game', ghost: true, keep: true, fn: confirmNew }], { cls: 'menu' });
   const card = $('card');
   card.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { if (settings.quality === b.dataset.q) return; settings.quality = b.dataset.q; store.set('ks-settings', settings); saveGame(); location.reload(); });
   card.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { settings.time = b.dataset.t; store.set('ks-settings', settings); if (settings.time === 'day') hour = 11; if (settings.time === 'night') hour = 22; pauseMenu(); });
+  card.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { settings.weather = b.dataset.w; store.set('ks-settings', settings); weather.setMode(settings.weather); pauseMenu(); });
   $('sndT').onclick = () => { settings.sound = !settings.sound; audio.setMuted(!settings.sound); store.set('ks-settings', settings); pauseMenu(); };
   card.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { audio.station = b.dataset.st; audio.radioOn = audio.station !== 'off'; settings.station = audio.station; store.set('ks-settings', settings); pauseMenu(); });
   $('xmT').onclick = () => { settings.xmas = !XMAS; store.set('ks-settings', settings); saveGame(); location.reload(); };
@@ -1024,6 +1131,58 @@ function pauseMenu() {
   $('musV').oninput = e => { settings.music = +e.target.value; audio.setMusicVol(settings.music); store.set('ks-settings', settings); };
   $('footT').onclick = () => { settings.footMusic = !settings.footMusic; audio.footMusic = settings.footMusic; store.set('ks-settings', settings); pauseMenu(); };
   const ib = $('inst'); if (ib) ib.onclick = async () => { installEvt.prompt(); installEvt = null; };
+}
+/* ---------------- garage ---------------- */
+let garaging = false, garageA = 0;
+const PAINTS = ['#1f6feb', '#d62828', '#f77f00', '#fcbf49', '#2a9d8f', '#6a994e', '#8338ec', '#ff70a6', '#e5e5e5', '#222831', '#7f5539', '#adb5bd', '#0b3d2e', '#c9a227'];
+const CAR_TYPES = { sedan: 'Saloon', hatch: 'Hatchback', pickup: 'Pickup', van: 'Van', taxi: 'Taxi' };
+function respawnMyCar(col, type) {
+  const c = myCar, inIt = P.car === c; scene.remove(c.m);
+  const m = makeCar(col, type); m.rotation.order = 'YXZ'; scene.add(m); c.m = m; c.len = m.userData.len; c.col = col; c.type = type;
+  if (inIt) { c.m.add(headSpot); c.m.add(headSpot.target); }
+  S.car = { col, type }; saveGame(); if (window.__online) window.__online.lookDirty = true;
+}
+function openGarage() {
+  if (P.car && P.car !== myCar) { toast('Get in (or near) your own car first.'); return; }
+  closeModal(); garaging = true; paused = true; document.body.classList.add('creating'); garageA = myCar.a + 2.4; renderGarage(); $('creator').classList.remove('hide');
+}
+function renderGarage() {
+  const col = myCar.col || '#1f6feb', type = myCar.type || 'sedan';
+  $('creator').innerHTML = `<h2>Kingdom Customs</h2><p class="small" style="margin:0 0 8px;opacity:.85">Free respray and a new body for your car. Drag to look around it.</p>
+  <div class="grp"><span>Body style</span><div>${Object.entries(CAR_TYPES).map(([k, v]) => `<button class="chip${type === k ? ' on' : ''}" data-ct="${k}">${v}</button>`).join('')}</div></div>
+  <div class="grp"><span>Paint</span><div class="sws">${PAINTS.map(c => `<button class="sw${col === c ? ' on' : ''}" data-pc="${c}" style="background:${c}" aria-label="paint ${c}"></button>`).join('')}</div></div>
+  <div class="btns"><button class="btn" id="gDone">Done</button></div>`;
+  const C = $('creator');
+  C.querySelectorAll('[data-ct]').forEach(b => b.onclick = () => { respawnMyCar(myCar.col, b.dataset.ct); audio.door(); renderGarage(); });
+  C.querySelectorAll('[data-pc]').forEach(b => b.onclick = () => { respawnMyCar(b.dataset.pc, myCar.type || 'sedan'); audio.noise(0.4, 3000, 0.08, 'highpass'); renderGarage(); });
+  $('gDone').onclick = closeGarage;
+}
+function closeGarage() { garaging = false; paused = false; document.body.classList.remove('creating'); $('creator').classList.add('hide'); cam.lastDrag = -99; toast('🚗 Looking sharp!', 1800); }
+/* ---------------- photo mode ---------------- */
+const photo = { on: false, r: 8, yaw: 0, pitch: 0.35, h: 1.2, filter: 0, shot: false };
+const FILTERS = [['Natural', 'none'], ['Warm', 'sepia(.28) saturate(1.25) brightness(1.04)'], ['Vivid', 'saturate(1.6) contrast(1.08)'], ['Black & white', 'grayscale(1) contrast(1.15)'], ['Vintage', 'sepia(.55) contrast(.92) brightness(1.05) saturate(.8)'], ['Dreamy', 'brightness(1.08) saturate(1.2) blur(.4px)']];
+function openPhoto() {
+  closeModal(); photo.on = true; paused = true; document.body.classList.add('photo'); cam.pitch = 0.2; photo.r = 7; halo.visible = false;
+  renderPhotoBar();
+}
+function renderPhotoBar() {
+  let bar = $('photoBar'); if (!bar) { bar = document.createElement('div'); bar.id = 'photoBar'; document.body.appendChild(bar); }
+  bar.innerHTML = `<button class="chip" id="phOut" aria-label="Zoom out">－</button><button class="chip" id="phIn" aria-label="Zoom in">＋</button><button class="chip" id="phF">🎨 ${FILTERS[photo.filter][0]}</button><button class="btn" id="phSnap">📸 Save photo</button><button class="chip" id="phX">✕ Exit</button>`;
+  $('c').style.filter = FILTERS[photo.filter][1] === 'none' ? '' : FILTERS[photo.filter][1];
+  $('phOut').onclick = () => photo.r = Math.min(40, photo.r * 1.25); $('phIn').onclick = () => photo.r = Math.max(2.2, photo.r / 1.25);
+  $('phF').onclick = () => { photo.filter = (photo.filter + 1) % FILTERS.length; renderPhotoBar(); };
+  $('phSnap').onclick = () => { photo.shot = true; }; $('phX').onclick = closePhoto;
+}
+function closePhoto() { halo.visible = !P.car; photo.on = false; paused = false; document.body.classList.remove('photo'); $('c').style.filter = ''; const b = $('photoBar'); if (b) b.remove(); cam.lastDrag = -99; }
+function takePhoto() {
+  photo.shot = false;
+  try {
+    const src = $('c'), w = src.width, h = src.height, out = document.createElement('canvas'); out.width = w; out.height = h; const g = out.getContext('2d');
+    const f = FILTERS[photo.filter][1]; if (f !== 'none') g.filter = f; g.drawImage(src, 0, 0); g.filter = 'none';
+    const fs = Math.round(h * 0.035); g.font = `400 ${fs}px Anton, Impact, sans-serif`; g.textAlign = 'right'; g.fillStyle = 'rgba(0,0,0,.45)'; g.fillText('KINGDOM STREETS', w - fs * 0.6 + 2, h - fs * 0.6 + 2); g.fillStyle = '#ffd46b'; g.fillText('KINGDOM STREETS', w - fs * 0.6, h - fs * 0.6);
+    const flash = document.createElement('div'); flash.className = 'flash'; document.body.appendChild(flash); setTimeout(() => flash.remove(), 600); audio.noise(0.12, 4000, 0.15, 'highpass');
+    out.toBlob(b => { if (!b) return; const url = URL.createObjectURL(b), a = document.createElement('a'); a.href = url; a.download = `kingdom-streets-${Date.now()}.png`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); toast('📸 Photo saved', 1800); S.photos = (S.photos || 0) + 1; saveGame(); }, 'image/png');
+  } catch (e) { toast('Sorry, this browser blocked saving the photo.'); }
 }
 /* ---------------- character creator ---------------- */
 let creating = false, creatorFirst = false, creatorA = 0;
@@ -1256,7 +1415,61 @@ function updateChurch() {
   const near = !P.car && dist(P, DOORS.church) < 24, count = Object.entries(CHURCH_IDS).filter(([k]) => done.has(k)).reduce((a, [, v]) => a + v.length, 0);
   audio.hymn = near && count > 0;
   if (near && !atChurch && count > 0) say('', `⛪ ${count} ${count === 1 ? 'person' : 'people'} you’ve helped now worship at Kingdom Church.`, 4500);
+  if (near && count > 0) S.worship = true;
   atChurch = near;
+}
+/* ---------------- missions menu ---------------- */
+function missionsMenu() {
+  const rows = MISSIONS.map(m => {
+    const d = done.has(m.id), act = M && M.def === m, best = S.best && S.best[m.id];
+    const btn = act ? '<em>In progress</em>' : !d ? `<button class="chip on" data-gps="${m.id}">📍 Set GPS</button>` : m.replay ? `<button class="chip" data-rp="${m.id}">↻ Replay</button>` : '<em>Done</em>';
+    return `<div class="dch${d ? ' done' : ''}"><div><b>${d ? '✅' : '⭐'} ${m.title}</b><span>${btn}</span></div><p class="jv">${d ? `“${m.verse.length > 110 ? m.verse.slice(0, 107) + '…' : m.verse}” ${m.ref}` : `Find ${NPC[m.giver].name} in ${districtAt(NPC[m.giver].x, NPC[m.giver].z)}.`}${best ? ` · 🏁 Best ${fmtT(best)}` : ''}</p></div>`;
+  }).join('');
+  modal(`<h2>Missions</h2><p class="small">${done.size}/${MISSIONS.length} complete. Set GPS to get a route to anyone who needs help. Finished missions marked ↻ can be replayed for +20 Grace and a better time.</p>${rows}`,
+    [{ label: 'Back to menu', ghost: true, keep: true, fn: pauseMenu }, ...(M ? [{ label: 'Abandon current mission', ghost: true, fn: () => { failMission(); toast('Mission abandoned. Walk into its gold beam to try again.', 3500); } }] : []), { label: 'Close' }], { cls: 'menu' });
+  const card = $('card');
+  card.querySelectorAll('[data-gps]').forEach(b => b.onclick = () => { const m = MISSIONS.find(x => x.id === b.dataset.gps), g = NPC[m.giver]; S.wp = { x: g.x, z: g.z, label: g.name }; routeCache = null; saveGame(); closeModal(); toast(`📍 GPS set: ${m.title}`, 2500); });
+  card.querySelectorAll('[data-rp]').forEach(b => b.onclick = () => { if (M) { toast('Finish or abandon your current mission first.'); return; } const m = MISSIONS.find(x => x.id === b.dataset.rp); closeModal(); startMission(m, true); });
+}
+/* ---------------- achievements ---------------- */
+const ACH = [
+  { id: 'deed1', e: '🌱', n: 'First Fruits', d: 'Help someone with a bubble', c: () => S.deeds >= 1 },
+  { id: 'deed25', e: '🧂', n: 'Salt of the Earth', d: 'Do 25 good deeds', c: () => S.deeds >= 25 },
+  { id: 'deed100', e: '🕯️', n: 'Light of the World', d: 'Do 100 good deeds', c: () => S.deeds >= 100 },
+  { id: 'mis1', e: '⭐', n: 'Called', d: 'Complete your first story mission', c: () => done.size >= 1 },
+  { id: 'mis6', e: '🌟', n: 'Faithful Servant', d: 'Complete 6 story missions', c: () => done.size >= 6 },
+  { id: 'misall', e: '👑', n: 'Good and Faithful', d: 'Complete every story mission', c: () => MISSIONS.every(m => done.has(m.id)) },
+  { id: 'scr1', e: '📜', n: 'Seek and Find', d: 'Find a hidden scroll', c: () => scrollsGot.size >= 1 },
+  { id: 'scr12', e: '💎', n: 'Hidden Treasure', d: 'Find all 12 scrolls', c: () => scrollsGot.size >= 12 },
+  { id: 'ride5', e: '🚕', n: 'Good Neighbour', d: 'Give 5 free rides', c: () => S.rides >= 5 },
+  { id: 'ride25', e: '🛣️', n: 'Second Mile', d: 'Give 25 free rides', c: () => S.rides >= 25 },
+  { id: 'em5', e: '🚑', n: 'First Responder', d: 'Respond to 5 street emergencies', c: () => (S.emergencies || 0) >= 5 },
+  { id: 'fr1', e: '🍇', n: 'Fruitful', d: 'Unlock a Fruit of the Spirit', c: () => (S.fruits || []).length >= 1 },
+  { id: 'fr9', e: '🧺', n: 'Full Harvest', d: 'Unlock all 9 fruits', c: () => (S.fruits || []).length >= 9 },
+  { id: 'g1000', e: '✝️', n: 'Abounding Grace', d: 'Earn 1,000 Grace in total', c: () => (S.gTotal || 0) >= 1000 },
+  { id: 'streak3', e: '📅', n: 'Faithful in Little', d: 'Reach a 3-day daily streak', c: () => S.daily && (S.daily.streak || 0) >= 3 },
+  { id: 'pilgrim', e: '🗺️', n: 'Pilgrim', d: 'Visit all 9 districts', c: () => (S.visited || []).length >= 9 },
+  { id: 'worship', e: '⛪', n: 'Gather Together', d: 'Visit church with people you’ve helped', c: () => !!S.worship },
+  { id: 'photo', e: '📸', n: 'Picture This', d: 'Save a photo in photo mode', c: () => (S.photos || 0) >= 1 },
+  { id: 'friend', e: '🤝', n: 'Fellowship', d: 'Play online with someone else', c: () => online.state === 'online' && online.players.size > 0 },
+];
+let achT = 0, gLast = S.grace;
+function checkAch(dt) {
+  if (S.gTotal == null) S.gTotal = S.grace + FRUITS.filter(f => has(f.id)).reduce((a, f) => a + f.cost, 0);
+  if (S.grace > gLast) S.gTotal += S.grace - gLast; gLast = S.grace;
+  achT -= dt; if (achT > 0) return; achT = 1;
+  S.ach = S.ach || [];
+  for (const a of ACH) if (!S.ach.includes(a.id) && a.c()) {
+    S.ach.push(a.id); saveGame();
+    const el = $('achPop'); el.innerHTML = `<i>${a.e}</i><div><small>Achievement unlocked</small><b>${a.n}</b></div>`; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+    audio.tone(988, 0.12, 'triangle', 0.08); setTimeout(() => audio.tone(1319, 0.2, 'triangle', 0.08), 120);
+    break;
+  }
+}
+function achMenu() {
+  S.ach = S.ach || [];
+  const rows = ACH.map(a => { const g = S.ach.includes(a.id); return `<div class="ach${g ? ' got' : ''}"><i>${g ? a.e : '🔒'}</i><div><b>${a.n}</b><span>${a.d}</span></div></div>`; }).join('');
+  modal(`<h2>Achievements</h2><p class="small">${S.ach.length}/${ACH.length} unlocked</p><div class="achs">${rows}</div>`, [{ label: 'Back to menu', ghost: true, keep: true, fn: pauseMenu }, { label: 'Close' }], { cls: 'menu' });
 }
 ensureDaily();
 
@@ -1279,13 +1492,20 @@ function frame(now) {
   updateCamera(dt);
   center.set(cam.tx, 0, cam.tz);
   night = updateSky(Wd, scene, hour, center);
+  weather.update(playing && !paused ? dt : 0, camera.position, { snow: XMAS && settings.snow, inCar: !!P.car, audio: playing ? audio : null });
+  weather.apply(scene, night, center, Wd.sun.position.clone().sub(Wd.sun.target.position).normalize());
+  WALL.update(dt);
+  if (weather.justRainbow) { weather.justRainbow = false; if (playing && night < 0.3) setTimeout(() => verseCard('I set my rainbow in the cloud, and it will be a sign of a covenant between me and the earth.', 'Genesis 9:13', 7000), 1500); }
+  if (COIN.m.visible || (M && M.def.id === 'coin' && !COIN.got)) { const d = dist(P, COIN); COIN.m.visible = !!(M && M.def.id === 'coin' && !COIN.got && d < 9); COIN.m.userData.coin.rotation.z = Math.sin(t * 2) * 0.3; if (COIN.m.visible && Math.random() < dt * 1.5) vfx.sparkle(COIN.x, 0.4, COIN.z, '#ffffff', 2); }
   if (Math.abs(hour - envHour) > 0.2 && Math.abs(hour - envHour) < 23.8 || envHour < 0) { envHour = hour; const rt = pmrem.fromScene(Wd.envScene, 0, 0.1, 2000); if (envRT) envRT.dispose(); envRT = rt; scene.environment = rt.texture; }
   if (Wd.water) Wd.water.material.color.setHSL(0.57, 0.5, 0.42 + Math.sin(t) * 0.02);
   vfx.update(dt);
   if (XM) XM.update(dt, t, camera.position, settings.snow && XMAS);
   online.update(dt, { x: P.x, z: P.z, y: P.y, a: P.a, sp: P.speed, car: P.car ? { t: P.car.type || 'sedan', c: P.car.col || '#1f6feb' } : 0 });
   if (composer) { bloom.strength = 0.22 + night * 0.6; composer.render(); } else renderer.render(scene, camera);
+  if (photo.shot) takePhoto();
   drawRadar(ob); hud(ob); if (bigOpen) drawBig(ob);
+  if (playing) checkAch(dt);
   adapt(dt);
   requestAnimationFrame(frame);
 }
@@ -1294,4 +1514,4 @@ $('loading').remove();
 title();
 requestAnimationFrame(frame);
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !location.hostname.endsWith('claude.ai') && !location.hostname.includes('claudeusercontent')) navigator.serviceWorker.register('sw.js').catch(() => { });
-window.__ks = { P, cars, peds, NPC, MISSIONS, startMission, S, get M() { return M; }, keys, sim(sec) { for (let i = 0; i < sec * 60; i++) update(1 / 60, i / 60); syncVisuals(1 / 60, 0); updateCamera(1); }, act() { actionQ = true; update(1 / 60, 0); }, enterCar };
+window.__ks = { P, cars, peds, NPC, MISSIONS, startMission, S, get M() { return M; }, keys, sim(sec) { for (let i = 0; i < sec * 60; i++) update(1 / 60, i / 60); syncVisuals(1 / 60, 0); updateCamera(1); }, act() { actionQ = true; update(1 / 60, 0); }, enterCar, exitCar, objective, missionsMenu, openGarage, openPhoto, closePhoto, myCar, renderer, get photo() { return photo; }, weather, COIN, WALL, ANIMALS, achMenu, ACH, candidate, endCine, get cine() { return cine; }, curStep, coachCar, ambCar, npcs, done, DOORS, get paused() { return paused; } };

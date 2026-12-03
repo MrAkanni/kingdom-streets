@@ -19,7 +19,13 @@ Works on phones, tablets, PCs and Macs. Add it to your home screen to install it
 - **Day and night:** glowing windows, street lamps, stars and bloom lighting
 - **A GTA-style radar** with GPS route, plus a full city map
 - **Cinematic dialogue cutscenes** for every mission
-- **12 story missions:** The Good Samaritan · Loaves & Fishes · The Lost Sheep · Sunday Ride · The Prodigal Son · I Was Sick · Run the Race · Up a Sycamore Tree (Zacchaeus) · Ruth’s Harvest · Capernaum Ambulance · Jonah, Come Back! · Martha’s Big Dinner
+- **15 story missions:** The Good Samaritan · Loaves & Fishes · The Lost Sheep · Sunday Ride · The Prodigal Son · I Was Sick · Run the Race · Up a Sycamore Tree (Zacchaeus) · Ruth’s Harvest · Capernaum Ambulance · Jonah, Come Back! · Martha’s Big Dinner · Two by Two (Noah's ark) · The Lost Coin · Rebuild the Wall (Nehemiah)
+- **⭐ Missions menu:** set GPS to any mission, replay finished ones for a better time, and see your best times
+- **📍 Waypoints:** tap anywhere on the full map to set a route
+- **🏆 19 achievements** with unlock pop-ups
+- **🌧️ Weather:** passing rain showers, storms with thunder and lightning, wet shiny roads, slippery driving and a rainbow when the rain stops
+- **🎨 Garage:** repaint your car and change its body style
+- **📷 Photo mode:** free camera, filters and a save button
 - **Good Neighbour Rides:** an endless side mission that gives people free lifts
 - **🍇 Fruit of the Spirit upgrades:** spend Grace on Love, Joy, Peace, Patience, Kindness, Goodness, Faithfulness, Gentleness and Self-control, each with a new ability
 - **⚠️ Street emergencies:** a fallen neighbour, a lost child, a broken-down car, a fire or spilled shopping, all against the clock
@@ -32,6 +38,7 @@ Works on phones, tablets, PCs and Macs. Add it to your home screen to install it
   - Online names are generated for you, never your real name.
   - Other players are ghosts (no collisions, so no griefing).
   - Mute, block and report tools, and automatic spam muting.
+  - Friends show up as pink dots on the radar and map.
 - **Painted faces that blink**, smooth joints, layered hairstyles and clothing details
 - **Random good deeds:** help anyone with a bubble over their head to earn Grace
 - A car radio playing *Amazing Grace*, plus synthesised city sounds
@@ -47,6 +54,7 @@ Works on phones, tablets, PCs and Macs. Add it to your home screen to install it
 | Map | M | Tap the radar |
 | Online menu · Quick chat | O · Y | ☰ → Play online · 💬 |
 | Rides · Radio station · Horn | T · R · H | 🚕 · Menu · 📯 |
+| Photo mode · Garage | ☰ menu (Space/Enter takes the photo) | ☰ menu |
 | Pause | Esc | ☰ |
 
 ## Online play note
