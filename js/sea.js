@@ -1,4 +1,4 @@
-// Kingdom Streets — the Sea of Galilee: water, beach, harbour pier, lighthouse, sailing boats, foam
+// Kingdom Streetz — the Sea of Galilee: water, beach, harbour pier, lighthouse, sailing boats, foam
 import * as THREE from 'three';
 import { SEA, PIER, SIZE, SHORE_OBST, inSea } from './config.js';
 import { makeBoat } from './models.js';

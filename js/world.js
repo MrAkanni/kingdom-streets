@@ -1,4 +1,4 @@
-// Kingdom Streets — builds the 3D city and drives the sky / day-night cycle
+// Kingdom Streetz — builds the 3D city and drives the sky / day-night cycle
 import * as THREE from 'three';
 import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { T, NB, MW, MH, SIZE, R, SW, GR, BL, TR, PZ, FN, MUD, WA, WH, ROADS, CENTERS, roadIdx, map, getT, buildings, landmarks, pens, ponds, signs, treeTiles } from './config.js';

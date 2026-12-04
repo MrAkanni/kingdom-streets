@@ -1,4 +1,4 @@
-// Kingdom Streets — weather: rain, wet roads, storms, lightning and rainbows
+// Kingdom Streetz — weather: rain, wet roads, storms, lightning and rainbows
 import * as THREE from 'three';
 
 const lerp = (a, b, t) => a + (b - a) * t;

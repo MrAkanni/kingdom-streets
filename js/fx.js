@@ -1,4 +1,4 @@
-// Kingdom Streets — particles: skid marks, tyre smoke, sparkles, confetti
+// Kingdom Streetz — particles: skid marks, tyre smoke, sparkles, confetti
 import * as THREE from 'three';
 import { glowTexture } from './models.js';
 

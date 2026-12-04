@@ -1,4 +1,4 @@
-// Kingdom Streets — GPS route along the road grid (every row and column is a road)
+// Kingdom Streetz — GPS route along the road grid (every row and column is a road)
 import { CENTERS } from './config.js';
 const N = CENTERS.length, lo = CENTERS[0], hi = CENTERS[N - 1];
 const cl = (v, a, b) => v < a ? a : v > b ? b : v;

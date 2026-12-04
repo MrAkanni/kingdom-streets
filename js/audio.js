@@ -1,4 +1,4 @@
-// Kingdom Streets — synthesised audio (no files needed)
+// Kingdom Streetz — synthesised audio (no files needed)
 import { Music } from './music.js';
 export class Audio {
   constructor() { this.ctx = null; this.muted = false; this.radioOn = true; this.station = 'fm'; this.footMusic = true; this.musicVol = 0.5; this.engineOn = false; this.radioT = 0; this.noteI = 0; }

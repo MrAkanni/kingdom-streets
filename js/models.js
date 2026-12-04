@@ -1,4 +1,4 @@
-// Kingdom Streets — models, sprites and markers
+// Kingdom Streetz — models, sprites and markers
 import * as THREE from 'three';
 import { mergeGeometries } from '../lib/BufferGeometryUtils.js';
 import { makeHuman, animateHuman, lieDown } from './human.js';

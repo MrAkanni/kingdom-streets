@@ -1,4 +1,4 @@
-// Kingdom Streets — rigged, animated humans
+// Kingdom Streetz — rigged, animated humans
 // Skinned mesh on an 18-bone skeleton, smooth-weighted joints, painted faces that blink, layered hair and clothing details.
 import * as THREE from 'three';
 import { mergeGeometries } from '../lib/BufferGeometryUtils.js';

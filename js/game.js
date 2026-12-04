@@ -1,4 +1,4 @@
-// Kingdom Streets — main game
+// Kingdom Streetz — main game
 import * as THREE from 'three';
 import { WH, districtAt, DISTRICTS, DISTRICT_SUB, ponds, SHORE_OBST } from './config.js';
 import { makeHuman, disposeHuman, SKIN_TONES, HAIR_COLS, CLOTH_COLS, HAIR_STYLES, OUTFITS, PATTERNS, randomLook } from './human.js';
@@ -571,7 +571,7 @@ function completeMission() {
 }
 const TIMED = { race: 1, ambulance: 1, noah: 1, wall: 1 };
 const fmtT = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
-function finale() { modal(`<h2>Well done, good and faithful servant!</h2><p>You’ve finished every story mission in Kingdom Streets. Keep exploring: find all 12 hidden scrolls, give Good Neighbour rides, and help anyone with a bubble over their head.</p><blockquote>“…because you did it to one of the least of these my brothers, you did it to me.”<cite>Matthew 25:40 (WEB)</cite></blockquote>`, [{ label: 'Keep exploring' }]); }
+function finale() { modal(`<h2>Well done, good and faithful servant!</h2><p>You’ve finished every story mission in Kingdom Streetz. Keep exploring: find all 12 hidden scrolls, give Good Neighbour rides, and help anyone with a bubble over their head.</p><blockquote>“…because you did it to one of the least of these my brothers, you did it to me.”<cite>Matthew 25:40 (WEB)</cite></blockquote>`, [{ label: 'Keep exploring' }]); }
 function failMission() { const s = curStep(), m = M.def; M = null; s.fail && s.fail(); m.fail && m.fail(); m.cool = true; audio.fail(); banner('MISSION FAILED', 'Try again', 'fail'); }
 const withPlayer = n => n.riding || n.carried || (!P.car && dist(n, P) < 10);
 function objective() {
@@ -1333,7 +1333,7 @@ function hud(ob) {
 /* ---------------- menus ---------------- */
 function title() {
   const prog = done.size || S.grace;
-  modal(`<div class="logo">KINGDOM<br>STREETS</div><p class="sub">An open-world city where every mission is an act of kindness.</p>
+  modal(`<div class="logo">KINGDOM<br>STREETZ</div><p class="sub">An open-world city where every mission is an act of kindness.</p>
   <ul class="how"><li>⭐ Walk or drive into a <b>gold beam</b> to start a story mission (${MISSIONS.length} to complete) across 9 Bible-city districts</li><li>🙏 Help people with a <b>bubble</b> over their head</li><li>📜 Find 12 <b>hidden scrolls</b> around the city</li><li>🚗 Your <b>blue car</b> is parked outside Kingdom Church. Press 🚕 inside it for Good Neighbour Rides</li>
   ${isTouch ? '<li>👆 Left thumb: move/drive · Right thumb: look around · Big button: act</li>' : '<li>⌨️ <b>Arrow keys</b> move &amp; drive (WASD also works) · E act · Space jump/brake · Shift run · M map · T rides · R radio · H horn · Esc menu · drag the mouse to look around</li>'}</ul>`,
     [{ label: prog ? 'Continue' : 'Play', fn: () => { playing = true; audio.init(); document.body.classList.add('playing'); applySettings(); spawnPet(); if (S.look) dailyGift(); try { cv.tabIndex = 0; cv.focus({ preventScroll: true }); } catch (e) { } if (!S.look) setTimeout(() => openCreator(true), 1900); } }, ...(prog ? [{ label: 'New game', ghost: true, keep: true, fn: confirmNew }] : [])], { cls: 'title' });
@@ -1351,7 +1351,7 @@ function pauseMenu() {
     <div class="row"><span>Weather</span><div>${['auto', 'clear', 'rain'].map(q => `<button class="chip${(settings.weather || 'auto') === q ? ' on' : ''}" data-w="${q}">${q}</button>`).join('')}</div></div>
     <div class="row"><span>Christmas</span><div><button class="chip${XMAS ? ' on' : ''}" id="xmT">${XMAS ? 'on' : 'off'}</button>${XMAS ? `<button class="chip${settings.snow ? ' on' : ''}" id="snT">snow ${settings.snow ? 'on' : 'off'}</button>` : ''}</div></div>
     <div class="row"><span>Car radio</span><div>${STATIONS.map(st => `<button class="chip${audio.station === st.id ? ' on' : ''}" data-st="${st.id}">${st.id === 'off' ? 'Off' : st.name}</button>`).join('')}</div></div>
-    <p class="small">${installEvt ? '<button class="chip on" id="inst">Install as app</button>' : ios ? 'To install: tap Share, then “Add to Home Screen”.' : 'Tip: use your browser’s “Install app” option to add Kingdom Streets to your home screen.'}</p>`,
+    <p class="small">${installEvt ? '<button class="chip on" id="inst">Install as app</button>' : ios ? 'To install: tap Share, then “Add to Home Screen”.' : 'Tip: use your browser’s “Install app” option to add Kingdom Streetz to your home screen.'}</p>`,
     [{ label: 'Resume' }, { label: '❓ How to play', ghost: true, keep: true, fn: helpMenu }, { label: '⚙️ Settings', ghost: true, keep: true, fn: settingsMenu }, { label: '⭐ Missions', ghost: true, keep: true, fn: missionsMenu }, { label: '🎣 Fish journal', ghost: true, keep: true, fn: fishMenu }, { label: '💾 Save & transfer', ghost: true, keep: true, fn: saveMenu }, { label: '🏠 Unstuck: go to church', ghost: true, fn: unstuck }, { label: '🏆 Achievements', ghost: true, keep: true, fn: achMenu }, { label: '📷 Photo mode', ghost: true, keep: true, fn: openPhoto }, { label: '🎨 Garage', ghost: true, keep: true, fn: openGarage }, { label: '🍇 Fruit of the Spirit', ghost: true, keep: true, fn: fruitMenu }, { label: '📅 Daily', ghost: true, keep: true, fn: dailyMenu }, { label: '📜 Scroll journal', ghost: true, keep: true, fn: journalMenu }, { label: '🌐 Play online', ghost: true, keep: true, fn: onlineMenu }, { label: '👤 Edit character', ghost: true, keep: true, fn: () => { closeModal(); openCreator(false); } }, { label: 'New game', ghost: true, keep: true, fn: confirmNew }], { cls: 'menu' });
   const card = $('card');
   card.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { if (settings.quality === b.dataset.q) return; settings.quality = b.dataset.q; store.set('ks-settings', settings); saveGame(); location.reload(); });
@@ -1409,7 +1409,7 @@ function takePhoto() {
   try {
     const src = $('c'), w = src.width, h = src.height, out = document.createElement('canvas'); out.width = w; out.height = h; const g = out.getContext('2d');
     const f = FILTERS[photo.filter][1]; if (f !== 'none') g.filter = f; g.drawImage(src, 0, 0); g.filter = 'none';
-    const fs = Math.round(h * 0.035); g.font = `400 ${fs}px Anton, Impact, sans-serif`; g.textAlign = 'right'; g.fillStyle = 'rgba(0,0,0,.45)'; g.fillText('KINGDOM STREETS', w - fs * 0.6 + 2, h - fs * 0.6 + 2); g.fillStyle = '#ffd46b'; g.fillText('KINGDOM STREETS', w - fs * 0.6, h - fs * 0.6);
+    const fs = Math.round(h * 0.035); g.font = `400 ${fs}px Anton, Impact, sans-serif`; g.textAlign = 'right'; g.fillStyle = 'rgba(0,0,0,.45)'; g.fillText('KINGDOM STREETZ', w - fs * 0.6 + 2, h - fs * 0.6 + 2); g.fillStyle = '#ffd46b'; g.fillText('KINGDOM STREETZ', w - fs * 0.6, h - fs * 0.6);
     const flash = document.createElement('div'); flash.className = 'flash'; document.body.appendChild(flash); setTimeout(() => flash.remove(), 600); audio.noise(0.12, 4000, 0.15, 'highpass');
     out.toBlob(b => { if (!b) return; const url = URL.createObjectURL(b), a = document.createElement('a'); a.href = url; a.download = `kingdom-streets-${Date.now()}.png`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); toast('📸 Photo saved', 1800); S.photos = (S.photos || 0) + 1; saveGame(); }, 'image/png');
   } catch (e) { toast('Sorry, this browser blocked saving the photo.'); }
@@ -1442,7 +1442,7 @@ function renderCreator() {
   $('crRand').onclick = () => { const r = randomLook(); delete r.bag; S.look = r; rebuildPlayer(); renderCreator(); audio.tone(660, 0.06, 'sine', 0.05); };
   $('crDone').onclick = closeCreator;
 }
-function closeCreator() { creating = false; paused = false; document.body.classList.remove('creating'); $('creator').classList.add('hide'); if (!S.look) S.look = playerLook(); saveGame(); cam.lastDrag = -99; cam.yaw = P.a + Math.PI; if (creatorFirst) say('', `Welcome to Kingdom Streets${S.name ? ', ' + S.name : ''}! Your blue car is parked just ahead.`, 4500); }
+function closeCreator() { creating = false; paused = false; document.body.classList.remove('creating'); $('creator').classList.add('hide'); if (!S.look) S.look = playerLook(); saveGame(); cam.lastDrag = -99; cam.yaw = P.a + Math.PI; if (creatorFirst) say('', `Welcome to Kingdom Streetz${S.name ? ', ' + S.name : ''}! Your blue car is parked just ahead.`, 4500); }
 document.addEventListener('visibilitychange', () => { if (document.hidden && playing && !paused) pauseMenu(); });
 
 /* ---------------- online play: SafeChat + moderation ---------------- */

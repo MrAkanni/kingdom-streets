@@ -1,4 +1,4 @@
-// Kingdom Streets — online play with SafeChat (preset phrases only) and moderation tools.
+// Kingdom Streetz — online play with SafeChat (preset phrases only) and moderation tools.
 // Transport: MQTT over secure WebSockets (lazy-loaded). Players are "ghosts": no collisions, so nobody can grief.
 import * as THREE from 'three';
 import { makePerson, animatePerson, makeCar, makeLabel } from './models.js';
@@ -13,7 +13,7 @@ function sendReport(r) {
 }
 
 export const PHRASES = [
-  { cat: 'Hello', list: ['Hi! 👋', 'Hello, friend!', 'Good morning! ☀️', 'Good evening! 🌙', 'Welcome to Kingdom Streets!', 'How are you?', 'I’m good, thanks!', 'Goodbye! 👋'] },
+  { cat: 'Hello', list: ['Hi! 👋', 'Hello, friend!', 'Good morning! ☀️', 'Good evening! 🌙', 'Welcome to Kingdom Streetz!', 'How are you?', 'I’m good, thanks!', 'Goodbye! 👋'] },
   { cat: 'Play', list: ['Follow me!', 'Let’s do a mission together!', 'Race you! 🏁', 'Wait for me!', 'Nice car! 🚗', 'Where are you?', 'Meet me at the church ⛪', 'Let’s find scrolls! 📜', 'Need a ride? 🚕', 'Look over here! 👀'] },
   { cat: 'Kind', list: ['Thank you! 🙏', 'Great job! 🌟', 'You’re awesome!', 'Sorry! 😅', 'No problem!', 'Can I help?', 'Well done! 👏', 'Be right back', 'That was fun! 😄'] },
   { cat: 'Faith', list: ['Amen! 🙏', 'Praise God! 🙌', 'God bless you!', 'Peace be with you 🕊️', 'I’ll pray for you', 'Jesus loves you ❤️', 'Hallelujah! 🎉', 'Merry Christmas! 🎄'] },

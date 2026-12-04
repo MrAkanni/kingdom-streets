@@ -1,4 +1,4 @@
-// Kingdom Streets — mission sites: Noah's Ark, the Jerusalem wall, the brickyard and Cana market
+// Kingdom Streetz — mission sites: Noah's Ark, the Jerusalem wall, the brickyard and Cana market
 import * as THREE from 'three';
 import { T } from './config.js';
 import { mergeGeometries } from '../lib/BufferGeometryUtils.js';

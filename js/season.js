@@ -1,4 +1,4 @@
-// Kingdom Streets — Christmas season: nativity stable, star of Bethlehem, city tree, snow
+// Kingdom Streetz — Christmas season: nativity stable, star of Bethlehem, city tree, snow
 import * as THREE from 'three';
 import { makePerson, animatePerson, glowTexture, makeLabel, mat } from './models.js';
 

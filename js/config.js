@@ -1,4 +1,4 @@
-// Kingdom Streets — map generation, constants and collision helpers
+// Kingdom Streetz — map generation, constants and collision helpers
 export const T = 4;                 // metres per tile
 export const NB = 6;                // blocks per side
 export const MW = 2 + 12 * NB;      // tiles per side (74)

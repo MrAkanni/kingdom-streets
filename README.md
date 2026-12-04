@@ -1,4 +1,4 @@
-# 👑 Kingdom Streets
+# 👑 Kingdom Streetz
 
 **A 3D open-world game where every mission is an act of kindness.**
 

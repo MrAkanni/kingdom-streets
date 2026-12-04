@@ -1,4 +1,4 @@
-// Kingdom Streets — generative background score and car radio (all synthesised, public-domain melodies)
+// Kingdom Streetz — generative background score and car radio (all synthesised, public-domain melodies)
 const NOTE = n => { const m = /^([A-G])(#|b)?(\d)$/.exec(n); const base = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0); return 440 * Math.pow(2, (base + (+m[3] + 1) * 12 - 69) / 12); };
 const midi = f => 69 + 12 * Math.log2(f / 440), fq = m => 440 * Math.pow(2, (m - 69) / 12);
 
