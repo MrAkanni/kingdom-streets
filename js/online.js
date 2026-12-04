@@ -106,8 +106,8 @@ export class Online {
     let m; try { m = JSON.parse(buf.toString()); } catch (e) { return; }
     let p = this.players.get(pid);
     if (kind === 's') {
-      const x = num(m.x, -50, 400), z = num(m.z, -50, 400), a = num(m.a, -100, 100); if (x === null || z === null || a === null) return;
-      if (!p) { if (this.players.size >= 24) return; p = { id: pid, name: cleanName(m.n) || [0, 0, 0], tx: x, tz: z, x, z, a, ta: a, y: 0, sp: 0, last: 0, rate: [] }; this.players.set(pid, p); this.sys(`${nameStr(p.name)} joined.`); this.onPlayers(); }
+      const x = num(m.x, -160, 560), z = num(m.z, -160, 560), a = num(m.a, -100, 100); if (x === null || z === null || a === null) return;
+      if (!p) { if (this.players.size >= 24) return; p = { id: pid, name: cleanName(m.n) || [0, 0, 0], tx: x, tz: z, x, z, a, ta: a, y: 0, sp: 0, last: 0, rate: [] }; this.players.set(pid, p); this.sys(`${nameStr(p.name)} joined.`); this.onPlayers(); this.lookDirty = true; }
       p.tx = x; p.tz = z; p.ta = a; p.y = num(m.y, 0, 5) || 0; p.sp = num(m.sp, -40, 40) || 0; p.last = performance.now();
       const nm = cleanName(m.n); if (nm && nm.join() !== p.name.join()) { p.name = nm; p.dirtyLabel = true; }
       const car = m.car && typeof m.car === 'object' && CAR_TYPES.includes(m.car.t) && HEX.test(m.car.c) ? m.car : null;

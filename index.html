@@ -76,6 +76,8 @@ body.lefty #act{left:max(24px,env(safe-area-inset-left))}body.lefty #brake,body.
 body.lefty #joyHint{left:auto;right:max(28px,env(safe-area-inset-right))}body.lefty #emoWheel{right:auto;left:max(100px,calc(env(safe-area-inset-left) + 100px))}
 body.bigbtn .cbtn{transform:scale(1.22);transform-origin:center}
 body.bigtext #obj,body.bigtext #toast,body.bigtext #subtitle,body.bigtext #dialog,body.bigtext #card{zoom:1.18}body.hugetext #obj,body.hugetext #toast,body.hugetext #subtitle,body.hugetext #dialog,body.hugetext #card{zoom:1.38}
+table.keys{width:100%;border-collapse:collapse;font-size:14px;text-align:left}table.keys th{color:#ffd46b;font-size:12px;letter-spacing:.1em;text-transform:uppercase;padding:4px}table.keys td{padding:6px 4px;border-top:1px solid rgba(255,255,255,.1)}table.keys td:first-child{font-weight:800}
+ul.howto{text-align:left;padding-left:4px;list-style:none;margin:6px 0}ul.howto li{margin:8px 0;line-height:1.4}
 #toast{position:fixed;left:50%;bottom:max(150px,calc(env(safe-area-inset-bottom) + 150px));transform:translateX(-50%);max-width:min(560px,88vw);text-align:center;font-weight:800;font-size:15px;opacity:0;transition:opacity .3s;pointer-events:none}
 #toast.on{opacity:1}
 #banner{position:fixed;left:0;right:0;top:30%;text-align:center;pointer-events:none;opacity:0;transform:scale(.9);transition:opacity .35s,transform .35s}
@@ -173,6 +175,7 @@ body:not(.playing) #stats,body:not(.playing) #radarWrap,body:not(.playing) #menu
 .card .logo{line-height:.9}
 @media (max-height:500px){#modal.clear{align-items:center}.card .how{display:none}.card .logo{font-size:44px}#dialog{padding:10px 16px 12px}#dialog p{font-size:15px;min-height:0}body.cine .lb{height:7vh}#dialog{bottom:calc(7vh + 8px)}}
 @media (max-width:600px){#subtitle{font-size:15px}}
+@media (max-width:560px) and (min-height:501px){#hint{top:calc(max(12px,env(safe-area-inset-top)) + 158px);max-width:88vw;font-size:13px}}
 
 #area{position:fixed;right:max(18px,env(safe-area-inset-right));bottom:max(150px,calc(env(safe-area-inset-bottom) + 150px));text-align:right;pointer-events:none;opacity:0;transform:translateX(20px);transition:opacity .5s,transform .5s}
 #area.on{opacity:1;transform:none}

@@ -1352,7 +1352,7 @@ function pauseMenu() {
     <div class="row"><span>Christmas</span><div><button class="chip${XMAS ? ' on' : ''}" id="xmT">${XMAS ? 'on' : 'off'}</button>${XMAS ? `<button class="chip${settings.snow ? ' on' : ''}" id="snT">snow ${settings.snow ? 'on' : 'off'}</button>` : ''}</div></div>
     <div class="row"><span>Car radio</span><div>${STATIONS.map(st => `<button class="chip${audio.station === st.id ? ' on' : ''}" data-st="${st.id}">${st.id === 'off' ? 'Off' : st.name}</button>`).join('')}</div></div>
     <p class="small">${installEvt ? '<button class="chip on" id="inst">Install as app</button>' : ios ? 'To install: tap Share, then “Add to Home Screen”.' : 'Tip: use your browser’s “Install app” option to add Kingdom Streets to your home screen.'}</p>`,
-    [{ label: 'Resume' }, { label: '⚙️ Settings', ghost: true, keep: true, fn: settingsMenu }, { label: '⭐ Missions', ghost: true, keep: true, fn: missionsMenu }, { label: '🎣 Fish journal', ghost: true, keep: true, fn: fishMenu }, { label: '💾 Save & transfer', ghost: true, keep: true, fn: saveMenu }, { label: '🏠 Unstuck: go to church', ghost: true, fn: unstuck }, { label: '🏆 Achievements', ghost: true, keep: true, fn: achMenu }, { label: '📷 Photo mode', ghost: true, keep: true, fn: openPhoto }, { label: '🎨 Garage', ghost: true, keep: true, fn: openGarage }, { label: '🍇 Fruit of the Spirit', ghost: true, keep: true, fn: fruitMenu }, { label: '📅 Daily', ghost: true, keep: true, fn: dailyMenu }, { label: '📜 Scroll journal', ghost: true, keep: true, fn: journalMenu }, { label: '🌐 Play online', ghost: true, keep: true, fn: onlineMenu }, { label: '👤 Edit character', ghost: true, keep: true, fn: () => { closeModal(); openCreator(false); } }, { label: 'New game', ghost: true, keep: true, fn: confirmNew }], { cls: 'menu' });
+    [{ label: 'Resume' }, { label: '❓ How to play', ghost: true, keep: true, fn: helpMenu }, { label: '⚙️ Settings', ghost: true, keep: true, fn: settingsMenu }, { label: '⭐ Missions', ghost: true, keep: true, fn: missionsMenu }, { label: '🎣 Fish journal', ghost: true, keep: true, fn: fishMenu }, { label: '💾 Save & transfer', ghost: true, keep: true, fn: saveMenu }, { label: '🏠 Unstuck: go to church', ghost: true, fn: unstuck }, { label: '🏆 Achievements', ghost: true, keep: true, fn: achMenu }, { label: '📷 Photo mode', ghost: true, keep: true, fn: openPhoto }, { label: '🎨 Garage', ghost: true, keep: true, fn: openGarage }, { label: '🍇 Fruit of the Spirit', ghost: true, keep: true, fn: fruitMenu }, { label: '📅 Daily', ghost: true, keep: true, fn: dailyMenu }, { label: '📜 Scroll journal', ghost: true, keep: true, fn: journalMenu }, { label: '🌐 Play online', ghost: true, keep: true, fn: onlineMenu }, { label: '👤 Edit character', ghost: true, keep: true, fn: () => { closeModal(); openCreator(false); } }, { label: 'New game', ghost: true, keep: true, fn: confirmNew }], { cls: 'menu' });
   const card = $('card');
   card.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { if (settings.quality === b.dataset.q) return; settings.quality = b.dataset.q; store.set('ks-settings', settings); saveGame(); location.reload(); });
   card.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { settings.time = b.dataset.t; store.set('ks-settings', settings); if (settings.time === 'day') hour = 11; if (settings.time === 'night') hour = 22; pauseMenu(); });
@@ -1832,6 +1832,37 @@ function saveMenu() {
   $('svLoad').onclick = () => { try { const o = JSON.parse(decodeURIComponent(escape(atob($('svIn').value.trim())))); if (!o || o.v !== 1 || typeof o.s !== 'object' || typeof o.s.grace !== 'number') throw 0; store.set('ks-save', o.s); toast('Loaded! Restarting…'); setTimeout(() => location.reload(), 900); } catch (e) { toast('That code doesn’t look right. Check you copied all of it.', 3000); } };
 }
 function unstuck() { if (P.car) exitCar(); P.x = 31.8 * T; P.z = 34.2 * T; P.y = 0; P.vy = 0; P.faith = 100; cam.lastDrag = -99; closeModal(); toast('🏠 Back at Kingdom Church.', 2000); }
+/* ---------------- how to play + feature tips ---------------- */
+function helpMenu(tab = 'controls') {
+  const T2 = {
+    controls: `<table class="keys"><tr><th></th><th>Keyboard</th><th>Touch</th></tr>
+      <tr><td>Move / drive</td><td>Arrow keys or WASD</td><td>Left joystick</td></tr><tr><td>Look around</td><td>Drag the mouse</td><td>Drag the right side</td></tr>
+      <tr><td>Run</td><td>Shift</td><td>Push the joystick fully</td></tr><tr><td>Action (talk, help, enter)</td><td>E / Enter</td><td>Big round button</td></tr>
+      <tr><td>Jump (on foot) · Brake (car)</td><td>Space</td><td>Jump · Brake buttons</td></tr><tr><td>Horn · Radio station</td><td>H · R</td><td>📯 · radio button</td></tr><tr><td>Free rides on/off</td><td>T</td><td>🚕</td></tr><tr><td>Map</td><td>M</td><td>Tap the radar</td></tr>
+      <tr><td>Emotes</td><td>X</td><td>😊</td></tr><tr><td>Auto-drive</td><td>G</td><td>🧭</td></tr><tr><td>Menu / pause</td><td>Esc or P</td><td>☰</td></tr></table>`,
+    play: `<ul class="howto"><li>⭐ <b>Gold beams</b> mark people with a story mission. Walk into one to meet them.</li><li>💬 <b>Speech bubbles</b> above people mean they need a hand. Help them for Grace.</li>
+      <li>🧭 Follow the <b>blue route</b> on the radar to your goal. Tap the big map to set your own 📍 waypoint.</li><li>✝️ <b>Grace</b> unlocks the Fruit of the Spirit: real upgrades like faster running and safer driving.</li>
+      <li>🚨 <b>Street emergencies</b> pop up as you explore. 📅 <b>Daily challenges</b> reset every day.</li><li>🏠 Stuck? Use “Unstuck” in the menu.</li></ul>`,
+    extras: `<ul class="howto"><li>🚕 <b>Good Neighbour Rides</b>: give free lifts in your car.</li><li>📜 <b>12 hidden scrolls</b>: read the clues in the journal.</li><li>⛵ <b>Your boat</b> is at the harbour pier. 🎣 Fish from the end of the pier or the boat.</li>
+      <li>🌱 <b>Community garden</b> in Olive Grove Park: plant, water and harvest for the food bank.</li><li>🐶 <b>Adopt a puppy</b> from Noah at his boatyard.</li><li>⛪ The people you help come to <b>Kingdom Church</b>. Sit with them in the pews.</li>
+      <li>🎨 <b>Garage</b> and 📷 <b>photo mode</b> are in the menu. 🌐 <b>Play online</b> with friends using safe chat.</li></ul>`,
+  };
+  const tabs = [['controls', 'Controls'], ['play', 'How to play'], ['extras', 'Things to do']].map(([k, l]) => `<button class="chip${tab === k ? ' on' : ''}" data-ht="${k}">${l}</button>`).join('');
+  modal(`<h2>❓ How to play</h2><div style="margin-bottom:8px">${tabs}</div>${T2[tab]}`, [{ label: 'Back to menu', ghost: true, keep: true, fn: pauseMenu }, { label: 'Close' }], { cls: 'menu' });
+  $('card').querySelectorAll('[data-ht]').forEach(b => b.onclick = () => helpMenu(b.dataset.ht));
+}
+const TIPS = [
+  [() => !S.pet, '🐶 Tip: Noah (at his boatyard by the lake) has puppies looking for a home.'],
+  [() => !(S.harvests || S.garden && S.garden.some(Boolean)), '🌱 Tip: You can plant food for the food bank in the Olive Grove Park garden.'],
+  [() => !S.fishTotal, '🎣 Tip: Try fishing from the end of the harbour pier.'],
+  [() => (S.rides || 0) === 0, '🚕 Tip: In your car, press the 🚕 button to give people free rides for Grace.'],
+  [() => !S.photos, '📷 Tip: Photo mode in the menu lets you take pictures to share.'],
+  [() => (S.fruits || []).length === 0 && S.grace >= 50, '🍇 Tip: You have enough Grace to unlock a Fruit of the Spirit. Open the menu!'],
+  [() => scrollsGot.size === 0, '📜 Tip: 12 scrolls are hidden around the city. Check the journal for clues.'],
+  [() => done.size === 0, '⭐ Tip: Walk into a gold beam to start a story mission.'],
+];
+let tipT = 150;
+function updateTips(dt) { if (!playing || paused || M || cine || S.tut < 3) return; tipT -= dt; if (tipT > 0) return; tipT = 240; const c = TIPS.filter(([f]) => f()); if (c.length) toast(pick(c)[1], 6000); }
 /* ---------------- daily gift (log-in streak) ---------------- */
 function dailyGift() {
   const today = new Date().toISOString().slice(0, 10), y = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
@@ -1922,7 +1953,7 @@ function frame(now) {
   night = updateSky(Wd, scene, hour, center);
   weather.update(playing && !paused ? dt : 0, camera.position, { snow: XMAS && settings.snow, inCar: !!P.car, audio: playing ? audio : null });
   weather.apply(scene, night, center, Wd.sun.position.clone().sub(Wd.sun.target.position).normalize());
-  WALL.update(dt); updatePet(dt, t); updateGarden(dt); updateFishing(dt, t);
+  WALL.update(dt); updatePet(dt, t); updateGarden(dt); updateTips(dt); updateFishing(dt, t);
   if (settings.fps) { fpsMeter.n++; fpsMeter.t += dt; if (fpsMeter.t > 0.5) { $("fps").textContent = Math.round(fpsMeter.n / fpsMeter.t) + " FPS"; fpsMeter.n = 0; fpsMeter.t = 0; } }
   $('autoBtn').classList.toggle('hide', !(playing && P.car && !P.car.boat && settings.autoDrive !== false));
   $('emoBtn').classList.toggle('hide', !(playing && !P.car));
@@ -1947,4 +1978,4 @@ $('loading').remove();
 title();
 requestAnimationFrame(frame);
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !location.hostname.endsWith('claude.ai') && !location.hostname.includes('claudeusercontent')) navigator.serviceWorker.register('sw.js').catch(() => { });
-window.__ks = { P, cars, peds, NPC, MISSIONS, startMission, S, get M() { return M; }, keys, sim(sec) { for (let i = 0; i < sec * 60; i++) update(1 / 60, i / 60); syncVisuals(1 / 60, 0); updateCamera(1); }, act() { actionQ = true; update(1 / 60, 0); }, enterCar, exitCar, objective, missionsMenu, GARDEN, saveMenu, unstuck, updateGarden, get gardenT() { return gardenT; }, settingsMenu, toggleAuto, adoptMenu, startFishing, reelIn, fishing, get pet() { return pet; }, get autopilot() { return autopilot; }, DISC, harbourBoat, thomasBoat, SWIMMERS, SHOAL, PIER_END, SEAW, ORBS, get waterMission() { return waterMission; }, openGarage, openPhoto, closePhoto, myCar, renderer, get photo() { return photo; }, weather, COIN, WALL, ANIMALS, achMenu, ACH, candidate, endCine, get cine() { return cine; }, curStep, coachCar, ambCar, npcs, done, DOORS, get paused() { return paused; } };
+window.__ks = { P, cars, peds, NPC, MISSIONS, startMission, S, get M() { return M; }, keys, sim(sec) { for (let i = 0; i < sec * 60; i++) update(1 / 60, i / 60); syncVisuals(1 / 60, 0); updateCamera(1); }, act() { actionQ = true; update(1 / 60, 0); }, enterCar, exitCar, objective, missionsMenu, helpMenu, GARDEN, saveMenu, unstuck, updateGarden, get gardenT() { return gardenT; }, settingsMenu, toggleAuto, adoptMenu, startFishing, reelIn, fishing, get pet() { return pet; }, get autopilot() { return autopilot; }, DISC, harbourBoat, thomasBoat, SWIMMERS, SHOAL, PIER_END, SEAW, ORBS, get waterMission() { return waterMission; }, openGarage, openPhoto, closePhoto, myCar, renderer, get photo() { return photo; }, weather, COIN, WALL, ANIMALS, achMenu, ACH, candidate, endCine, get cine() { return cine; }, curStep, coachCar, ambCar, npcs, done, DOORS, get paused() { return paused; } };

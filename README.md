@@ -37,6 +37,7 @@ Works on phones, tablets, PCs and Macs. Add it to your home screen to install it
 - **🌱 Community garden:** plant tomatoes, carrots, cabbages and pumpkins in Olive Grove Park, water them, and harvest for the food bank. Plants keep growing while you're away
 - **💾 Save & transfer:** copy a save code to move your progress to another device
 - **🏠 Unstuck button** in the menu, and automatic Low graphics on weaker phones
+- **❓ How to play guide** in the menu (controls for keyboard and touch, and everything there is to do), plus friendly tips for features you haven't tried yet
 - **🏆 25 achievements** with unlock pop-ups
 - **🌧️ Weather:** passing rain showers, storms with thunder and lightning, wet shiny roads, slippery driving and a rainbow when the rain stops
 - **🎨 Garage:** repaint your car and change its body style
