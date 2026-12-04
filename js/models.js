@@ -136,6 +136,7 @@ const redMat = new THREE.MeshStandardMaterial({ color: '#d62828', roughness: 0.5
 /** Shaped, clear-coated car facing +x. */
 export function makeCar(color, type = 'sedan') {
   if (type === 'boat') return makeBoat(color);
+  if (!CAR_SPECS[type]) type = 'sedan';
   const s = CAR_SPECS[type] || CAR_SPECS.sedan, parts = carParts(type);
   const g = new THREE.Group();
   const paint = QUALITY.physical ? new THREE.MeshPhysicalMaterial({ color, metalness: 0.55, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.08 }) : new THREE.MeshStandardMaterial({ color, metalness: 0.5, roughness: 0.35 });

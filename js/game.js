@@ -36,7 +36,27 @@ const PRESETS = {
 };
 const Q = PRESETS[settings.quality] || PRESETS.medium;
 const save0 = store.get('ks-save', null);
-const S = Object.assign({ grace: 0, deeds: 0, done: [], scrolls: [], rides: 0, hour: 8, tut: 0, fruits: [], emergencies: 0 }, save0 || {});
+// Saved progress is checked field by field, so a damaged or hand-edited save can never stop the game from loading.
+const SAVE_TYPES = { grace: 'n', deeds: 'n', rides: 'n', hour: 'n', tut: 'n', emergencies: 'n', photos: 'n', fishTotal: 'n', harvests: 'n', gTotal: 'n', giftStreak: 'n',
+  done: 'a', scrolls: 'a', fruits: 'a', visited: 'a', garden: 'a', best: 'o', fish: 'o', ach: 'o', look: 'o', car: 'o', pet: 'o', daily: 'o', wp: 'o', name: 's' };
+function cleanSave(o) {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return {};
+  const r = {};
+  for (const k in o) {
+    const v = o[k], t = SAVE_TYPES[k];
+    if (!t) { r[k] = v; continue; }
+    if (t === 'n' ? typeof v === 'number' && isFinite(v) : t === 'a' ? Array.isArray(v) : t === 's' ? typeof v === 'string' : v === null || (typeof v === 'object' && !Array.isArray(v))) r[k] = v;
+  }
+  if (r.done) r.done = r.done.filter(x => typeof x === 'string');
+  if (r.daily && !Array.isArray(r.daily.list)) delete r.daily;
+  if (r.garden) r.garden = r.garden.map(x => x && typeof x === 'object' && ['tomato', 'carrot', 'cabbage', 'pumpkin'].includes(x.crop) ? x : null);
+  if (r.pet && !(typeof r.pet.col === 'string' && typeof r.pet.name === 'string')) r.pet = null;
+  if (r.car && !(typeof r.car.col === 'string' && typeof r.car.type === 'string')) delete r.car;
+  if (r.wp && !(isFinite(r.wp.x) && isFinite(r.wp.z))) r.wp = null;
+  if (r.hour !== undefined) r.hour = ((r.hour % 24) + 24) % 24;
+  return r;
+}
+const S = Object.assign({ grace: 0, deeds: 0, done: [], scrolls: [], rides: 0, hour: 8, tut: 0, fruits: [], emergencies: 0 }, cleanSave(save0));
 const XMAS = settings.xmas !== undefined ? settings.xmas : isChristmasSeason();
 const has = id => (S.fruits || []).includes(id);
 const done = new Set(S.done), scrollsGot = new Set(S.scrolls);
@@ -1560,7 +1580,7 @@ function ensureDaily() {
 function dailyEvent(ev, amt = 1, key) {
   ensureDaily(); const D = S.daily;
   for (const c of D.list) {
-    const def = DAILY_POOL.find(x => x.id === c.id); if (def.ev !== ev || c.done) continue;
+    const def = DAILY_POOL.find(x => x.id === c.id); if (!def || def.ev !== ev || c.done) continue;
     if (ev === 'district') { if (D.seen.includes(key)) continue; D.seen.push(key); }
     c.p = Math.min(def.g, c.p + amt);
     if (c.p >= def.g) { c.done = true; addGrace(20); toast(`📅 Daily challenge complete: ${def.t}! +20 Grace`, 3500); audio.chime(); }
@@ -1569,7 +1589,7 @@ function dailyEvent(ev, amt = 1, key) {
 }
 function dailyMenu() {
   ensureDaily(); const D = S.daily;
-  const rows = D.list.map(c => { const def = DAILY_POOL.find(x => x.id === c.id), pc = Math.round(c.p / def.g * 100), val = def.km ? `${(c.p / 1000).toFixed(1)} / ${def.g / 1000} km` : `${c.p} / ${def.g}`; return `<div class="dch${c.done ? ' done' : ''}"><div><b>${c.done ? '✅ ' : ''}${def.t}</b><span>${val}</span></div><i><u style="width:${pc}%"></u></i></div>`; }).join('');
+  const rows = D.list.filter(c => DAILY_POOL.some(x => x.id === c.id)).map(c => { const def = DAILY_POOL.find(x => x.id === c.id), pc = Math.round(c.p / def.g * 100), val = def.km ? `${(c.p / 1000).toFixed(1)} / ${def.g / 1000} km` : `${c.p} / ${def.g}`; return `<div class="dch${c.done ? ' done' : ''}"><div><b>${c.done ? '✅ ' : ''}${def.t}</b><span>${val}</span></div><i><u style="width:${pc}%"></u></i></div>`; }).join('');
   modal(`<h2>Daily Challenges</h2><p class="small">Complete all three for a <b>+50 Grace</b> bonus and keep your streak alive. Each one gives +20. They reset at midnight.</p><div class="streak">🔥 <b>${D.streak || 0}</b>-day streak</div>${rows}<div class="kicker" style="margin-top:14px">Verse of the day</div><blockquote>“${D.verse[0]}”<cite>${D.verse[1]} (WEB)</cite></blockquote>`, [{ label: 'Back to menu', ghost: true, keep: true, fn: () => playing ? pauseMenu() : closeModal() }, { label: 'Close', fn: () => { } }], { cls: 'menu' });
   dailyEvent('verse');
 }
@@ -1603,7 +1623,7 @@ function endEmergency(ok) {
   if (ok) { const amt = has('love') ? 40 : 20; S.emergencies = (S.emergencies || 0) + 1; S.deeds++; addGrace(amt, P); vfx.sparkle(P.x, 1.6, P.z); audio.passed(); banner('RESCUE COMPLETE', `+${amt} Grace`); dailyEvent('emergency'); }
   else toast('Someone else stepped in to help this time. Keep your eyes open!', 3500);
   setTimeout(() => { for (const n of EVN) { n.hidden = true; n.evE = null; n.follow = n.riding = false; } }, ok ? 4000 : 0);
-  if (EV.car) { const c = EV.car; setTimeout(() => { scene.remove(c.m); const i = cars.indexOf(c); if (i >= 0) cars.splice(i, 1); }, ok ? 4000 : 0); }
+  if (EV.car) { const c = EV.car; const drop = () => { if (P.car === c) { c.parked = false; return; } scene.remove(c.m); const i = cars.indexOf(c); if (i >= 0) cars.splice(i, 1); }; setTimeout(drop, ok ? 4000 : 0); }
   for (const g of EV.extra) scene.remove(g); for (const it of EV.items) scene.remove(it.m);
   EV = null; evCool = 45 + Math.random() * 35;
 }
@@ -1829,7 +1849,7 @@ function saveMenu() {
     <p class="small">Load a code (this replaces the progress on this device):</p><textarea id="svIn" rows="3" style="width:100%;font-size:11px;border-radius:10px;padding:8px" placeholder="Paste a save code here"></textarea>
     <div style="margin:8px 0"><button class="chip" id="svLoad">Load code</button></div>`, [{ label: 'Back to menu', ghost: true, keep: true, fn: pauseMenu }, { label: 'Close' }], { cls: 'menu' });
   $('svCopy').onclick = async () => { try { await navigator.clipboard.writeText(code); toast('Copied! 📋'); } catch (e) { $('svCode').select(); toast('Select the code and copy it.'); } };
-  $('svLoad').onclick = () => { try { const o = JSON.parse(decodeURIComponent(escape(atob($('svIn').value.trim())))); if (!o || o.v !== 1 || typeof o.s !== 'object' || typeof o.s.grace !== 'number') throw 0; store.set('ks-save', o.s); toast('Loaded! Restarting…'); setTimeout(() => location.reload(), 900); } catch (e) { toast('That code doesn’t look right. Check you copied all of it.', 3000); } };
+  $('svLoad').onclick = () => { try { const o = JSON.parse(decodeURIComponent(escape(atob($('svIn').value.trim())))); if (!o || o.v !== 1 || typeof o.s !== 'object' || typeof o.s.grace !== 'number') throw 0; store.set('ks-save', cleanSave(o.s)); toast('Loaded! Restarting…'); setTimeout(() => location.reload(), 900); } catch (e) { toast('That code doesn’t look right. Check you copied all of it.', 3000); } };
 }
 function unstuck() { if (P.car) exitCar(); P.x = 31.8 * T; P.z = 34.2 * T; P.y = 0; P.vy = 0; P.faith = 100; cam.lastDrag = -99; closeModal(); toast('🏠 Back at Kingdom Church.', 2000); }
 /* ---------------- how to play + feature tips ---------------- */
