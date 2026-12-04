@@ -4,7 +4,7 @@
 
 Drive, explore and help people across a living city in the style of the early Grand Theft Auto games, with missions inspired by the parables and stories of the Bible.
 
-### ▶ Play now: https://mrakanni.github.io/kingdom-streets/
+### ▶ Play now: https://mrakanni.github.io/kingdom-streetz/
 Works on phones, tablets, PCs and Macs. Add it to your home screen to install it like an app. It plays offline too.
 
 ## What's inside
