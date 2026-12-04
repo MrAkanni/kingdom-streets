@@ -1,0 +1,15 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Players can send a report, but nobody can read, change or delete reports from the game.
+    // Reports are reviewed in the Firebase console, which ignores these rules.
+    match /reports/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['room', 'from', 'target', 'name', 'reason', 'at'])
+        && request.resource.data.reason is string && request.resource.data.reason.size() <= 40
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40
+        && request.resource.data.at is timestamp;
+      allow read, update, delete: if false;
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}

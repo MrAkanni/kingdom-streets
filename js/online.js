@@ -4,6 +4,14 @@ import * as THREE from 'three';
 import { makePerson, animatePerson, makeCar, makeLabel } from './models.js';
 import { lieDown } from './human.js';
 
+// Player reports are stored in Firebase (project kingdom-streetz) for review in the Firestore console.
+const FIRESTORE = 'https://firestore.googleapis.com/v1/projects/kingdom-streetz/databases/(default)/documents/reports';
+function sendReport(r) {
+  const str = v => ({ stringValue: String(v).slice(0, 40) });
+  const body = { fields: { room: str(r.room), from: str(r.from), target: str(r.target), name: str(r.name), reason: str(r.reason), at: { timestampValue: new Date().toISOString() } } };
+  try { fetch(FIRESTORE, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: true }).catch(() => {}); } catch (e) {}
+}
+
 export const PHRASES = [
   { cat: 'Hello', list: ['Hi! 👋', 'Hello, friend!', 'Good morning! ☀️', 'Good evening! 🌙', 'Welcome to Kingdom Streets!', 'How are you?', 'I’m good, thanks!', 'Goodbye! 👋'] },
   { cat: 'Play', list: ['Follow me!', 'Let’s do a mission together!', 'Race you! 🏁', 'Wait for me!', 'Nice car! 🚗', 'Where are you?', 'Meet me at the church ⛪', 'Let’s find scrolls! 📜', 'Need a ride? 🚕', 'Look over here! 👀'] },
@@ -93,7 +101,7 @@ export class Online {
   canSend() { const now = performance.now(); this.myRate = this.myRate.filter(t => now - t < 10000); if (this.myRate.length >= 5) return false; this.myRate.push(now); return true; }
   chat(pid) { if (!(pid >= 0 && pid < FLAT.length)) return false; if (!this.canSend()) { this.sys('Slow down a little! You can send 5 messages every 10 seconds.'); return false; } this.pub('c', { p: pid }); this.addLog(this.displayName + ' (you)', FLAT[pid], true); return true; }
   emote(id) { if (EMOTES.some(e => e.id === id)) this.pub('e', { e: id }); }
-  report(pid, reason) { const p = this.players.get(pid); if (!p) return; if (this.client) this.client.publish('kingdomstreets/v1/reports', JSON.stringify({ room: this.room, from: this.id, target: pid, name: nameStr(p.name), reason: String(reason).slice(0, 20), t: Date.now() })); this.block(pid); this.sys(`Thanks. ${nameStr(p.name)} was reported and blocked.`); }
+  report(pid, reason) { const p = this.players.get(pid); if (!p) return; if (this.client) this.client.publish('kingdomstreets/v1/reports', JSON.stringify({ room: this.room, from: this.id, target: pid, name: nameStr(p.name), reason: String(reason).slice(0, 20), t: Date.now() })); sendReport({ room: this.room, from: this.id, target: pid, name: nameStr(p.name), reason: String(reason).slice(0, 20) }); this.block(pid); this.sys(`Thanks. ${nameStr(p.name)} was reported and blocked.`); }
   mute(pid, on = true) { on ? this.muted.add(pid) : this.muted.delete(pid); this.save(); this.onPlayers(); }
   block(pid) { this.blocked.add(pid); const p = this.players.get(pid); if (p) { this.removeModel(p); this.players.delete(pid); } this.save(); this.onPlayers(); }
   sys(text) { this.addLog('', text, false, true); }

@@ -75,7 +75,7 @@ Works on phones, tablets, PCs and Macs. Add it to your home screen to install it
 | Pause | Esc | ☰ |
 
 ## Online play note
-Online play uses MQTT over secure WebSockets, through the free public EMQX broker with HiveMQ as a fallback. It's great for playing with friends. A public launch should move to a dedicated server such as Firebase so that reports can be reviewed.
+Online play uses MQTT over secure WebSockets, through the free public EMQX broker with HiveMQ as a fallback. It's great for playing with friends. Player reports are saved to Firebase (project `kingdom-streetz`, Firestore collection `reports`) and can be reviewed in the Firebase console. The security rules are in `firestore.rules`: the game can only add reports, never read them.
 
 ## Tech
 HTML and JavaScript modules with [Three.js](https://threejs.org) (r170, vendored in `lib/`). There's no build step, so it runs on any static host, including GitHub Pages.
