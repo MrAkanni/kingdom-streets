@@ -1258,7 +1258,7 @@ const MAPH = SEA.cz + SEA.rz - 16;
 function paintSea(g, k) { g.fillStyle = '#d9c393'; g.beginPath(); g.ellipse(SEA.cx * k, SEA.cz * k, (SEA.rx + 20) * k, (SEA.rz + 20) * k, 0, 0, 7); g.fill(); g.fillStyle = '#2f7896'; g.beginPath(); g.ellipse(SEA.cx * k, SEA.cz * k, SEA.rx * k, SEA.rz * k, 0, 0, 7); g.fill(); g.fillStyle = '#8a6440'; g.fillRect(PIER.x0 * k, PIER.z0 * k, (PIER.x1 - PIER.x0) * k, (PIER.z1 - PIER.z0) * k); }
 function drawBig(ob) {
   const cvs = big.querySelector('canvas'), dpr = Math.min(2, devicePixelRatio || 1);
-  const size = Math.min(innerWidth - 24, (innerHeight - 90) * SIZE / MAPH);
+  const size = Math.min(innerWidth - 24, (innerHeight - (innerHeight < 700 ? 140 : 100)) * SIZE / MAPH);
   if (cvs.width !== Math.round(size * dpr)) { cvs.width = Math.round(size * dpr); cvs.height = Math.round(size * dpr * MAPH / SIZE); cvs.style.width = size + 'px'; cvs.style.height = size * MAPH / SIZE + 'px'; }
   const k = cvs.width / SIZE; bctx.setTransform(1, 0, 0, 1, 0, 0); bctx.fillStyle = '#24401f'; bctx.fillRect(0, 0, cvs.width, cvs.height);
   paintSea(bctx, k); bctx.imageSmoothingEnabled = false; bctx.drawImage(mapImg, 0, 0, cvs.width, cvs.width);

@@ -78,6 +78,12 @@ body.bigbtn .cbtn{transform:scale(1.22);transform-origin:center}
 body.bigtext #obj,body.bigtext #toast,body.bigtext #subtitle,body.bigtext #dialog,body.bigtext #card{zoom:1.18}body.hugetext #obj,body.hugetext #toast,body.hugetext #subtitle,body.hugetext #dialog,body.hugetext #card{zoom:1.38}
 table.keys{width:100%;border-collapse:collapse;font-size:14px;text-align:left}table.keys th{color:#ffd46b;font-size:12px;letter-spacing:.1em;text-transform:uppercase;padding:4px}table.keys td{padding:6px 4px;border-top:1px solid rgba(255,255,255,.1)}table.keys td:first-child{font-weight:800}
 ul.howto{text-align:left;padding-left:4px;list-style:none;margin:6px 0}ul.howto li{margin:8px 0;line-height:1.4}
+#stats .li{display:none}
+@media (max-width:460px){#stats .lw{display:none}#stats .li{display:inline}}
+#autoBtn{right:max(170px,calc(env(safe-area-inset-right) + 170px))!important;bottom:max(130px,calc(env(safe-area-inset-bottom) + 130px))!important}
+@media (max-width:500px) and (min-height:501px){#autoBtn{right:max(150px,calc(env(safe-area-inset-right) + 150px))!important;bottom:max(206px,calc(env(safe-area-inset-bottom) + 206px))!important}}
+body:not(.touch) #autoBtn{right:max(24px,env(safe-area-inset-right))!important;bottom:max(160px,env(safe-area-inset-bottom))!important;width:auto;height:44px;border-radius:14px;padding:0 14px;font-size:18px}
+body.lefty #autoBtn{right:auto!important;left:max(170px,calc(env(safe-area-inset-left) + 170px))!important}
 #toast{position:fixed;left:50%;bottom:max(150px,calc(env(safe-area-inset-bottom) + 150px));transform:translateX(-50%);max-width:min(560px,88vw);text-align:center;font-weight:800;font-size:15px;opacity:0;transition:opacity .3s;pointer-events:none}
 #toast.on{opacity:1}
 #banner{position:fixed;left:0;right:0;top:30%;text-align:center;pointer-events:none;opacity:0;transform:scale(.9);transition:opacity .35s,transform .35s}
@@ -240,6 +246,11 @@ body:not(.touch) #chatBtn::after{content:"Y";position:absolute;right:-4px;bottom
 .jv{margin:6px 0 0;font-size:14px;color:#e8eedf;font-style:italic;text-align:left}
 body.cine #chatBtn,body.cine #chatlog,body.cine #onlinePill,body.creating #chatBtn,body.creating #onlinePill{opacity:0;pointer-events:none}
 @media (prefers-reduced-motion:reduce){#banner,#toast,#versecard{transition:none}}
+
+.card>.btns{position:sticky;bottom:-24px;margin:14px -22px -24px;padding:12px 22px 18px;background:linear-gradient(rgba(20,28,15,0),rgba(20,28,15,.98) 30%);z-index:2}
+@media (max-height:360px){#radar{width:88px;height:88px}#clock{font-size:13px}.touch #horn,.touch #rides,.touch #emoBtn{bottom:max(108px,calc(env(safe-area-inset-bottom) + 108px))}.touch #autoBtn{bottom:max(108px,calc(env(safe-area-inset-bottom) + 108px))!important}.touch #speedo{left:44%}#obj{top:calc(max(12px,env(safe-area-inset-top)) + 84px)}}
+@media (max-width:360px){.touch #joyHint{left:max(12px,env(safe-area-inset-left));width:96px;height:96px}.touch #brake,.touch #jump{right:max(116px,calc(env(safe-area-inset-right) + 116px));width:66px;height:66px}.touch #act{min-width:88px;height:88px}#stats .pill.s{font-size:12px;padding:5px 9px}#menuBtn{right:max(134px,calc(env(safe-area-inset-right) + 134px))!important;width:42px;height:42px}}
+@media (max-height:360px){.touch #act{height:80px;min-width:84px}.touch #horn,.touch #rides,.touch #emoBtn,.touch #autoBtn{bottom:max(118px,calc(env(safe-area-inset-bottom) + 118px))!important}}
 </style>
 </head>
 <body>
@@ -250,9 +261,9 @@ body.cine #chatBtn,body.cine #chatlog,body.cine #onlinePill,body.creating #chatB
 
 <div id="stats">
   <div class="pill g">✝ <span id="grace">0</span><small>Grace</small></div>
-  <div class="pill s">Missions <b id="mdone">0/7</b> · Scrolls <b id="scr">0/12</b></div>
+  <div class="pill s"><span class="lw">Missions </span><span class="li">⭐ </span><b id="mdone">0/7</b> · <span class="lw">Scrolls </span><span class="li">📜 </span><b id="scr">0/12</b></div>
   <button class="pill s hide" id="onlinePill">🌐 Offline</button>
-  <button class="pill s" id="dailyPill">📅 Daily <b id="dcount">0/3</b> · 🔥 <b id="dstreak">0</b></button>
+  <button class="pill s" id="dailyPill">📅 <span class="lw">Daily </span><b id="dcount">0/3</b> · 🔥 <b id="dstreak">0</b></button>
 </div>
 <div id="obj" class="pill hide"></div>
 <div id="radarWrap"><canvas id="radar" width="240" height="240"></canvas><div id="clock">8:00 AM</div></div>
