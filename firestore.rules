@@ -10,6 +10,14 @@ service cloud.firestore {
         && request.resource.data.at is timestamp;
       allow read, update, delete: if false;
     }
+    // Automatic error reports from players' devices (no personal data), reviewed in the console.
+    match /errors/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['msg', 'at', 'where', 'mission', 'quality', 'device', 'screen', 'version', 'time'])
+        && request.resource.data.msg is string && request.resource.data.msg.size() <= 300
+        && request.resource.data.device is string && request.resource.data.device.size() <= 300
+        && request.resource.data.time is timestamp;
+      allow read, update, delete: if false;
+    }
     match /{document=**} { allow read, write: if false; }
   }
 }

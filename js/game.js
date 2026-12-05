@@ -38,7 +38,7 @@ const Q = PRESETS[settings.quality] || PRESETS.medium;
 const save0 = store.get('ks-save', null);
 // Saved progress is checked field by field, so a damaged or hand-edited save can never stop the game from loading.
 const SAVE_TYPES = { grace: 'n', deeds: 'n', rides: 'n', hour: 'n', tut: 'n', emergencies: 'n', photos: 'n', fishTotal: 'n', harvests: 'n', gTotal: 'n', giftStreak: 'n',
-  done: 'a', scrolls: 'a', fruits: 'a', visited: 'a', garden: 'a', best: 'o', fish: 'o', ach: 'o', look: 'o', car: 'o', pet: 'o', daily: 'o', wp: 'o', name: 's' };
+  cur: 's', done: 'a', scrolls: 'a', fruits: 'a', visited: 'a', garden: 'a', best: 'o', fish: 'o', ach: 'o', look: 'o', car: 'o', pet: 'o', daily: 'o', wp: 'o', name: 's' };
 function cleanSave(o) {
   if (!o || typeof o !== 'object' || Array.isArray(o)) return {};
   const r = {};
@@ -53,6 +53,7 @@ function cleanSave(o) {
   if (r.pet && !(typeof r.pet.col === 'string' && typeof r.pet.name === 'string')) r.pet = null;
   if (r.car && !(typeof r.car.col === 'string' && typeof r.car.type === 'string')) delete r.car;
   if (r.wp && !(isFinite(r.wp.x) && isFinite(r.wp.z))) r.wp = null;
+  if (r.pos && !(isFinite(r.pos.x) && isFinite(r.pos.z))) delete r.pos;
   if (r.hour !== undefined) r.hour = ((r.hour % 24) + 24) % 24;
   return r;
 }
@@ -60,7 +61,11 @@ const S = Object.assign({ grace: 0, deeds: 0, done: [], scrolls: [], rides: 0, h
 const XMAS = settings.xmas !== undefined ? settings.xmas : isChristmasSeason();
 const has = id => (S.fruits || []).includes(id);
 const done = new Set(S.done), scrollsGot = new Set(S.scrolls);
-const saveGame = () => { S.done = [...done]; S.scrolls = [...scrollsGot]; S.hour = hour; store.set('ks-save', S); };
+const saveGame = () => {
+  S.done = [...done]; S.scrolls = [...scrollsGot]; S.hour = hour;
+  try { S.cur = M && !M.replay ? M.def.id : null; if (playing && !P.car && !P.onWater && pedOK(P.x, P.z)) S.pos = { x: Math.round(P.x * 10) / 10, z: Math.round(P.z * 10) / 10 }; } catch (e) { }
+  store.set('ks-save', S);
+};
 
 /* ---------------- renderer ---------------- */
 const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: Q.aa, powerPreference: 'high-performance' });
@@ -581,7 +586,7 @@ function startMission(m, replay) { if (RIDES.active) endRides(); if (S.wp && dis
 function enterStep() { const s = curStep(); M.timer = s.timer ? s.timer * (has('patience') ? 1.3 : 1) : null; s.enter && s.enter(M.data); if (s.timer) toast(`⏱ You have ${s.timer} seconds!`); }
 function advance() { M.i++; if (M.i >= M.def.steps.length) completeMission(); else { audio.chime(); enterStep(); } }
 function completeMission() {
-  const m = M.def, el = M.el, replay = M.replay, first = !done.has(m.id); M = null; done.add(m.id); m.after && m.after();
+  const m = M.def, el = M.el, replay = M.replay, first = !done.has(m.id); M = null; done.add(m.id); saveGame(); try { m.after && m.after(); } catch (e) { reportError(e, 'after ' + m.id); }
   const g = replay && !first ? 20 : 50; S.grace += g; S.best = S.best || {}; let rec = '';
   if (TIMED[m.id]) { const prev = S.best[m.id]; if (!prev || el < prev) { S.best[m.id] = el; rec = prev ? `<p class="rec">🏁 New best time: <b>${fmtT(el)}</b> (was ${fmtT(prev)})</p>` : `<p class="rec">🏁 Time: <b>${fmtT(el)}</b></p>`; } else rec = `<p class="rec">🏁 Time: <b>${fmtT(el)}</b> · Best: ${fmtT(prev)}</p>`; }
   saveGame(); audio.passed(); fruitHint(); vfx.confetti(P.x, P.z); vfx.sparkle(P.x, 1.5, P.z, '#ffd46b', 30);
@@ -1382,12 +1387,18 @@ function hud(ob) {
 }
 
 /* ---------------- menus ---------------- */
+// Put the player back where they were, and carry on with the mission they were doing
+function resumeGame(curM) {
+  if (S.pos && pedOK(S.pos.x, S.pos.z)) { P.x = S.pos.x; P.z = S.pos.z; }
+  if (curM && !M) setTimeout(() => { if (!M && !done.has(curM.id)) { startMission(curM); toast(`▶ Picking up where you left off: ${curM.title}`, 3500); } }, 1600);
+}
 function title() {
-  const prog = done.size || S.grace;
+  const prog = done.size || S.grace || S.cur;
+  const curM = S.cur && !done.has(S.cur) ? MISSIONS.find(x => x.id === S.cur) : null;
   modal(`<div class="logo">KINGDOM<br>STREETZ</div><p class="sub">An open-world city where every mission is an act of kindness.</p>
-  <ul class="how"><li>⭐ Walk or drive into a <b>gold beam</b> to start a story mission (${MISSIONS.length} to complete) across 9 Bible-city districts</li><li>🙏 Help people with a <b>bubble</b> over their head</li><li>📜 Find 12 <b>hidden scrolls</b> around the city</li><li>🚗 Your <b>blue car</b> is parked outside Kingdom Church. Press 🚕 inside it for Good Neighbour Rides</li>
+  <ul class="how"><li>⭐ Walk or drive into a <b>gold beam</b> to start a story mission (${MISSIONS.length} to complete) across 9 Bible-city districts</li><li>🙏 Help people with a <b>bubble</b> over their head</li><li>📜 Find 12 <b>hidden scrolls</b> around the city</li>${prog ? `<li>💾 Saved: <b>${done.size}/${MISSIONS.length}</b> missions · <b>${S.grace}</b> Grace${curM ? ` · you were on <b>${curM.title}</b>` : ''}</li>` : ''}<li>🚗 Your <b>blue car</b> is parked outside Kingdom Church. Press 🚕 inside it for Good Neighbour Rides</li>
   ${isTouch ? '<li>👆 Left thumb: move/drive · Right thumb: look around · Big button: act</li>' : '<li>⌨️ <b>Arrow keys</b> move &amp; drive (WASD also works) · E act · Space jump/brake · Shift run · M map · T rides · R radio · H horn · Esc menu · drag the mouse to look around</li>'}</ul>`,
-    [{ label: prog ? 'Continue' : 'Play', fn: () => { playing = true; audio.init(); document.body.classList.add('playing'); applySettings(); spawnPet(); if (S.look) dailyGift(); try { cv.tabIndex = 0; cv.focus({ preventScroll: true }); } catch (e) { } if (!S.look) setTimeout(() => openCreator(true), 1900); } }, ...(prog ? [{ label: 'New game', ghost: true, keep: true, fn: confirmNew }] : [])], { cls: 'title' });
+    [{ label: prog ? 'Continue' : 'Play', fn: () => { playing = true; audio.init(); document.body.classList.add('playing'); applySettings(); spawnPet(); if (S.look) dailyGift(); resumeGame(curM); try { cv.tabIndex = 0; cv.focus({ preventScroll: true }); } catch (e) { } if (!S.look) setTimeout(() => openCreator(true), 1900); } }, ...(prog ? [{ label: 'New game', ghost: true, keep: true, fn: confirmNew }] : [])], { cls: 'title' });
 }
 function confirmNew() { modal('<h2>Start a new game?</h2><p>Your Grace, missions and scrolls will be reset.</p>', [{ label: 'Yes, start over', fn: () => { store.set('ks-save', null); location.reload(); } }, { label: 'Cancel', ghost: true, keep: true, fn: () => playing ? pauseMenu() : title() }]); }
 let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
@@ -1993,7 +2004,40 @@ function adapt(dt) {
   if (np !== curPR) { curPR = np; renderer.setPixelRatio(curPR); composer && composer.setPixelRatio(curPR); }
 }
 let last = performance.now(), fpsT = 0, frames = 0;
+// Error reports go to Firebase (kingdom-streetz, collection "errors") so problems on real devices can be fixed.
+let errSent = 0; const errSeen = new Set();
+function reportError(e, where) {
+  try {
+    const msg = String(e && e.message || e).slice(0, 200), at = String(e && e.stack || '').split('\n').slice(1, 3).join(' | ').replace(/https?:\/\/[^/]+/g, '').slice(0, 300);
+    console.error('[KS]', where, msg, at);
+    if (errSeen.has(msg) || errSent >= 5 || location.hostname === 'localhost') return; errSeen.add(msg); errSent++;
+    const str = v => ({ stringValue: String(v).slice(0, 300) });
+    fetch('https://firestore.googleapis.com/v1/projects/kingdom-streetz/databases/(default)/documents/errors', { method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
+      body: JSON.stringify({ fields: { msg: str(msg), at: str(at), where: str(where), mission: str(M ? M.def.id : ''), quality: str(settings.quality), device: str(navigator.userAgent), screen: str(innerWidth + 'x' + innerHeight), version: str('v17'), time: { timestampValue: new Date().toISOString() } } }) }).catch(() => { });
+  } catch (x) { }
+}
+addEventListener('error', e => reportError(e.error || e.message, 'window'));
+// save the moment the page is refreshed, closed or switched away from
+addEventListener('pagehide', () => { if (playing) saveGame(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && playing) saveGame(); });
+addEventListener('unhandledrejection', e => reportError(e.reason, 'promise'));
+let recovering = false;
+function recover(why) {
+  if (recovering) return; recovering = true;
+  try { saveGame(); } catch (e) { }
+  const d = document.createElement('div'); d.id = 'recover';
+  d.innerHTML = `<div><b>${why}</b><br>Your progress is saved. Restarting…</div>`;
+  document.body.appendChild(d); setTimeout(() => location.reload(), 1800);
+}
+cv.addEventListener('webglcontextlost', e => { e.preventDefault(); reportError(new Error('WebGL context lost'), 'gpu'); if (settings.quality !== 'low') { settings.quality = settings.quality === 'high' ? 'medium' : 'low'; store.set('ks-settings', settings); } recover('The graphics ran out of memory.'); });
+let frameErrs = 0;
 function frame(now) {
+  requestAnimationFrame(frame); // schedule first, so one bad frame can never freeze the game
+  window.__frames = (window.__frames || 0) + 1;
+  try { frameBody(now); frameErrs = Math.max(0, frameErrs - 0.02); }
+  catch (e) { frameErrs++; reportError(e, 'frame'); if (frameErrs > 20) recover('The game hit a problem.'); }
+}
+function frameBody(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; const t = now / 1000;
   if (playing && !paused) update(dt, t);
   if (cine) { cine.ch += dt * 50; renderCine(); }
@@ -2022,7 +2066,6 @@ function frame(now) {
   drawRadar(ob); hud(ob); if (bigOpen) drawBig(ob);
   if (playing) checkAch(dt);
   adapt(dt);
-  requestAnimationFrame(frame);
 }
 cam.yaw = 0;
 $('loading').remove();
