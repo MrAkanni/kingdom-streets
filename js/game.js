@@ -27,7 +27,8 @@ document.body.classList.toggle('touch', isTouch);
 
 /* ---------------- settings & save ---------------- */
 const store = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } } };
-const weakDevice = (navigator.deviceMemory && navigator.deviceMemory <= 3) || (isTouch && (navigator.hardwareConcurrency || 8) <= 4);
+// Android phones and tablets (Samsung, Huawei, etc.) start on light graphics unless they have plenty of memory
+const weakDevice = (navigator.deviceMemory && navigator.deviceMemory <= 3) || (isTouch && (navigator.hardwareConcurrency || 8) <= 4) || (isTouch && /Android|HarmonyOS|HUAWEI/i.test(navigator.userAgent) && (navigator.deviceMemory || 4) < 8);
 const settings = Object.assign({ quality: weakDevice ? 'low' : isTouch ? 'medium' : 'high', sound: true, radio: true, time: 'cycle', music: 0.5, footMusic: true, station: 'fm', snow: true }, store.get('ks-settings', {}));
 const PRESETS = {
   low: { shadows: false, shadowSize: 1024, pr: 1, peds: 34, cars: 14, view: 80, aa: false, bloom: false, grass: 0 },
@@ -844,7 +845,7 @@ function updatePlayerFoot(dt, iv) {
     for (const o of ORBS) if (!o.got && Math.hypot(o.x - P.x, o.z - P.z) < 2) { o.got = true; o.s.visible = false; P.faith = Math.min(100, P.faith + 35); audio.chime(); floatAt(P, '✨ Courage!'); vfx.sparkle(o.x, 1.2, o.z, '#ffe9a8', 16); }
     if (P.faith <= 0) { sinkT += dt; if (sinkT > 0.8) { sinkT = 0; sink(); return; } } else sinkT = 0;
   } else P.faith = Math.min(100, P.faith + 30 * dt);
-  P.vy -= 15 * dt; P.y = Math.max(0, P.y + P.vy * dt); if (P.y === 0) P.vy = 0;
+  { const wasUp = P.y > 0; P.vy -= (P.vy > 0 ? 13.5 : 19) * dt; P.y = Math.max(0, P.y + P.vy * dt); if (P.y === 0) { if (wasUp && P.vy < -3) cam.shake = Math.max(cam.shake || 0, 0.08); P.vy = 0; } }
   for (const c of cars) if (!c.hidden) for (const k of circles(c)) { const d = Math.hypot(P.x - k.x, P.z - k.z); if (d < 1.5 && d > 0.001) moveEnt(P, (P.x - k.x) / d * (1.5 - d), (P.z - k.z) / d * (1.5 - d), 0.38); }
 }
 function updatePlayerCar(dt, iv) {
@@ -1161,7 +1162,7 @@ const _pm = new THREE.Matrix4(), _frus = new THREE.Frustum(), _sph = new THREE.S
 function syncVisuals(dt, t) {
   const vd = Q.view, near = (o, r = vd) => Math.abs(o.x - P.x) < r && Math.abs(o.z - P.z) < r;
   // player
-  if (!P.car) { const dip = P.onWater ? -Math.pow(1 - P.faith / 100, 2) * 1.3 - sinkT * 0.8 + 0.06 : 0; P.model.position.set(P.x, P.y + 0.18 + dip, P.z); P.model.rotation.y = -P.a; animatePerson(P.model, P.y > 0 ? 0 : P.speed, dt); halo.position.set(P.x, 0.22, P.z); }
+  if (!P.car) { const dip = P.onWater ? -Math.pow(1 - P.faith / 100, 2) * 1.3 - sinkT * 0.8 + 0.06 : 0; P.model.position.set(P.x, P.y + 0.18 + dip, P.z); P.model.rotation.y = -P.a; { const ud = P.model.userData; ud.inAir = P.y > 0.02; ud.vy = P.vy; } animatePerson(P.model, P.y > 0 ? 0 : P.speed, dt); halo.position.set(P.x, 0.22, P.z); }
   // in a boat the player sits at the stern, holding the tiller
   if (P.car && P.car.boat) { const c = P.car, co = Math.cos(c.a), sn = Math.sin(c.a); P.model.visible = true; P.model.position.set(c.x - co * 2.05, c.m.position.y + 0.25, c.z - sn * 2.05); P.model.rotation.y = -c.a; P.model.userData.sit = true; animatePerson(P.model, 0, dt); }
   // cars
@@ -2013,7 +2014,7 @@ function reportError(e, where) {
     if (errSeen.has(msg) || errSent >= 5 || location.hostname === 'localhost') return; errSeen.add(msg); errSent++;
     const str = v => ({ stringValue: String(v).slice(0, 300) });
     fetch('https://firestore.googleapis.com/v1/projects/kingdom-streetz/databases/(default)/documents/errors', { method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
-      body: JSON.stringify({ fields: { msg: str(msg), at: str(at), where: str(where), mission: str(M ? M.def.id : ''), quality: str(settings.quality), device: str(navigator.userAgent), screen: str(innerWidth + 'x' + innerHeight), version: str('v17'), time: { timestampValue: new Date().toISOString() } } }) }).catch(() => { });
+      body: JSON.stringify({ fields: { msg: str(msg), at: str(at), where: str(where), mission: str(M ? M.def.id : ''), quality: str(settings.quality), device: str(navigator.userAgent), screen: str(innerWidth + 'x' + innerHeight), version: str('v18'), time: { timestampValue: new Date().toISOString() } } }) }).catch(() => { });
   } catch (x) { }
 }
 addEventListener('error', e => reportError(e.error || e.message, 'window'));

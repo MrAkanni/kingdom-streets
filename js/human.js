@@ -319,6 +319,28 @@ export function animateHuman(g, speed, dt) {
   B.foreArmL.rotation.set(0, 0, 0.18 + w * 0.25 + r * 1.05 + Math.max(0, -s) * 0.25 * w);
   B.foreArmR.rotation.set(0, 0, 0.18 + w * 0.25 + r * 1.05 + Math.max(0, s) * 0.25 * w);
   B.handL.rotation.set(0, 0, 0); B.handR.rotation.set(0, 0, 0);
+  // ---- jumping: tuck on the way up, legs reach for the ground on the way down, squash on landing
+  u.airW = (u.airW || 0) + ((u.inAir ? 1 : 0) - (u.airW || 0)) * Math.min(1, dt * (u.inAir ? 16 : 10));
+  if (u.wasAir && !u.inAir) u.landT = Math.min(0.26, 0.12 + Math.max(0, -(u.vy || 0)) * 0.02);
+  u.wasAir = u.inAir;
+  const aw = u.airW;
+  if (aw > 0.01 && !u.sit) {
+    const rise = Math.max(-1, Math.min(1, (u.vy || 0) / 5)), up = Math.max(0, rise), dn = Math.max(0, -rise);
+    const mix = (b, ax, v) => { b.rotation[ax] += (v - b.rotation[ax]) * aw; };
+    mix(B.thighL, 'z', 0.95 * up + 0.4 * dn + 0.25); mix(B.shinL, 'z', -1.35 * up - 0.35 * dn - 0.3);
+    mix(B.thighR, 'z', -0.3 * up + 0.15 * dn - 0.05); mix(B.shinR, 'z', -0.95 * up - 0.25 * dn - 0.2);
+    mix(B.footL, 'z', 0.25 * up - 0.15 * dn); mix(B.footR, 'z', 0.4 * up - 0.1 * dn);
+    mix(B.spine, 'z', -0.12 * up + 0.04 * dn); mix(B.neck, 'z', 0.08 * up - 0.04);
+    B.upperArmL.rotation.x += (0.45 + 0.4 * dn - B.upperArmL.rotation.x) * aw; B.upperArmR.rotation.x += (-0.45 - 0.4 * dn - B.upperArmR.rotation.x) * aw;
+    mix(B.upperArmL, 'z', 1.5 * up + 0.4 * dn); mix(B.upperArmR, 'z', 1.1 * up + 0.2 * dn);
+    mix(B.foreArmL, 'z', 0.7 * up + 0.3); mix(B.foreArmR, 'z', 0.9 * up + 0.3);
+  }
+  if (u.landT > 0 && !u.sit) {
+    u.landT -= dt; const k = Math.sin(Math.max(0, u.landT) / 0.26 * Math.PI) * 1;
+    B.hips.position.y -= 0.13 * k; B.thighL.rotation.z += 0.75 * k; B.thighR.rotation.z += 0.75 * k; B.shinL.rotation.z -= 1.3 * k; B.shinR.rotation.z -= 1.3 * k;
+    B.footL.rotation.z += 0.5 * k; B.footR.rotation.z += 0.5 * k; B.spine.rotation.z -= 0.22 * k;
+    B.upperArmL.rotation.x += 0.35 * k; B.upperArmR.rotation.x -= 0.35 * k; B.upperArmL.rotation.z += 0.4 * k; B.upperArmR.rotation.z += 0.4 * k;
+  }
   if (u.talk) {
     B.foreArmL.rotation.z = 0.9 + Math.sin(t * 4.2) * 0.35; B.upperArmL.rotation.z = 0.25 + Math.sin(t * 2.1) * 0.12;
     B.foreArmR.rotation.z = 0.8 + Math.sin(t * 3.7 + 1) * 0.3; B.upperArmR.rotation.z = 0.2 + Math.sin(t * 2.6 + 2) * 0.1;

@@ -159,7 +159,7 @@ export class Online {
       p.vy = (p.vy || 0) - 15 * dt; p.jy = Math.max(0, (p.jy || 0) + p.vy * dt); if (p.jy === 0) p.vy = 0;
       p.model.position.set(p.x, 0.18 * (p.car ? 0 : 1) + Math.max(p.y, p.jy), p.z); p.model.rotation.y = -p.a;
       if (p.person) {
-        const u = p.person.userData; p.emoteT = (p.emoteT || 0) - dt;
+        const u = p.person.userData; p.emoteT = (p.emoteT || 0) - dt; u.inAir = !p.car && Math.max(p.y, p.jy) > 0.02; u.vy = p.jy > 0 ? p.vy : (p.y > 0 ? 0 : -4);
         u.wave = p.emoteT > 0 && p.emote === 'wave'; u.cheer = p.emoteT > 0 && p.emote === 'cheer'; u.pray = p.emoteT > 0 && p.emote === 'pray'; u.dance = p.emoteT > 0 && p.emote === 'dance'; u.clap = p.emoteT > 0 && p.emote === 'clap'; u.sit = p.emoteT > 0 && p.emote === 'sit';
         animatePerson(p.person, Math.abs(p.sp), dt);
       } else if (p.carM) { p.spin += p.sp * dt / 0.38; for (const w of p.carM.userData.wheels) w.userData.wheel.rotation.y = -p.spin; }
