@@ -543,9 +543,9 @@ const MISSIONS = [
     verse: 'As a shepherd seeks out his flock in the day that he is among his sheep that are scattered abroad, so I will seek out my sheep.', ref: 'Ezekiel 34:12',
     start() { resetDisc(); for (const d of DISC) { const n = d.n; n.hidden = false; n.x = d.at.x; n.z = d.at.z; n.a = Math.random() * 6; d.setup(n); } },
     steps: [
-      { text: () => { const left = DISC.filter(d => !d.saved), k = 5 - left.length, near = left.find(discNear); if (near) return `${near.name} is calling for help! (${k}/5 found)`; const nb = left.sort((a, b) => dist(P, a.zone) - dist(P, b.zone))[0]; return `Search near ${nb.where} for ${nb.name}. Listen for cries for help (${k}/5 found)`; }, custom: true,
-        target: () => { const left = DISC.filter(d => !d.saved), near = left.find(discNear); if (near) return near.at; const nb = left.sort((a, b) => dist(P, a.zone) - dist(P, b.zone))[0]; return nb ? Object.assign({ zone: true }, nb.zone) : null; },
-        act: () => { for (const d of DISC) { if (d.saved) continue; if (d.boat ? !(P.car && P.car.boat && dist(P, d.at) < d.r && Math.abs(P.speed) < 3) : (P.car || dist(P, d.at) > d.r)) continue; return { label: d.label, fn: () => { d.saved = true; const n = d.n; d.after && d.after(n); n.swim = false; vfx.sparkle(d.at.x, 1.4, d.at.z, '#ffd46b', 26); audio.passed(); addGrace(10, P); dailyEvent('deed'); say('', d.done, 4500); floatAt(P, `🙏 ${DISC.filter(x => x.saved).length}/5`); setTimeout(() => { if (!n.follow) n.hidden = true; }, 4500); } }; } return null; },
+      { text: () => { const left = DISC.filter(d => !d.saved), k = 5 - left.length, near = left.find(discNear); const inBoat = P.car && P.car.boat; if (near) return near.boat && !inBoat ? `${near.name} is stranded out on the lake! Take your boat from the pier (${k}/5 found)` : `${near.name} is calling for help! (${k}/5 found)`; const nb = left.sort((a, b) => dist(P, a.zone) - dist(P, b.zone))[0]; if (nb.boat && !inBoat) return `${nb.name} is somewhere out on the lake. Take your boat from the pier (${k}/5 found)`; return `Search near ${nb.where} for ${nb.name}. Listen for cries for help (${k}/5 found)`; }, custom: true,
+        target: () => { const left = DISC.filter(d => !d.saved), near = left.find(discNear), inBoat = P.car && P.car.boat; if (near) return near.boat && !inBoat ? harbourBoat : near.at; const nb = left.sort((a, b) => dist(P, a.zone) - dist(P, b.zone))[0]; if (nb && nb.boat && !inBoat) return harbourBoat; return nb ? Object.assign({ zone: true }, nb.zone) : null; },
+        act: () => { for (const d of DISC) { if (d.saved) continue; if (d.boat ? !(P.car && P.car.boat && dist(P, d.at) < d.r && Math.abs(P.speed) < 5.5) : (P.car || dist(P, d.at) > d.r)) continue; return { label: d.label, fn: () => { d.saved = true; const n = d.n; d.after && d.after(n); n.swim = false; vfx.sparkle(d.at.x, 1.4, d.at.z, '#ffd46b', 26); audio.passed(); addGrace(10, P); dailyEvent('deed'); say('', d.done, 4500); floatAt(P, `🙏 ${DISC.filter(x => x.saved).length}/5`); setTimeout(() => { if (!n.follow) n.hidden = true; }, 4500); } }; } return null; },
         check() { const t = performance.now() / 1000; for (const d of DISC) if (!d.saved) { const dd = dist(P, d.at); if (dd < 30 && (d.cry = (d.cry || 0) - 1 / 60) <= 0) { d.cry = 2.6; floatAt(d.n.hidden ? d.at : d.n, pick(['Help!', 'Over here!', 'Somebody help!', 'Please help me!'])); audio.tone(520 + Math.random() * 120, 0.08, 'triangle', 0.035 * (1 - dd / 30)); } if (d.id === 'thad' && Math.random() < 0.08) vfx.smoke(stalled.x, stalled.z, 1); } return DISC.every(d => d.saved); } },
       { text: 'Meet all five disciples at Kingdom Church', dest: () => NPC.john, arrive() { DISC.forEach((d, i) => { const n = d.n, a = -Math.PI / 2 + (i - 2) * 0.45; n.hidden = false; n.x = NPC.john.x + Math.cos(a) * 3.2; n.z = NPC.john.z - 1 + Math.sin(a) * 3.2; n.a = Math.atan2(P.z - n.z, P.x - n.x); n.happy = true; n.model.userData.cheer = true; setTimeout(() => n.model.userData.cheer = false, 5000); }); vfx.confetti(NPC.john.x, NPC.john.z); say('John', 'All five, safe and sound! The flock is together again. Let’s give thanks!', 5500); } },
     ], after() { stalled.hidden = true; DISC.forEach(d => { d.n.swim = false; d.n.y = 0; }); },
@@ -574,7 +574,6 @@ if (XMAS) {
 function busStop() { const st = (Wd.busStops || []).slice().sort((a, b) => dist(b, DOORS.inn) - dist(a, DOORS.inn)); return st[0] || DOORS.church; }
 for (const m of MISSIONS) {
   const b = makeBeam('#ffd46b', 1.8, 45); scene.add(b); giverBeams[m.id] = b;
-  if (done.has(m.id)) m.after();
 }
 let M = null;
 const curStep = () => M ? M.def.steps[M.i] : null;
@@ -594,7 +593,23 @@ const fmtT = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2
 function finale() { modal(`<h2>Well done, good and faithful servant!</h2><p>You’ve finished every story mission in Kingdom Streetz. Keep exploring: find all 12 hidden scrolls, give Good Neighbour rides, and help anyone with a bubble over their head.</p><blockquote>“…because you did it to one of the least of these my brothers, you did it to me.”<cite>Matthew 25:40 (WEB)</cite></blockquote>`, [{ label: 'Keep exploring' }]); }
 function failMission() { const s = curStep(), m = M.def; M = null; s.fail && s.fail(); m.fail && m.fail(); m.cool = true; audio.fail(); banner('MISSION FAILED', 'Try again', 'fail'); }
 const withPlayer = n => n.riding || n.carried || (!P.car && dist(n, P) < 10);
+// In a boat, if the pier is between you and the target, guide the player round the end of the pier first.
+function segHitsBox(ax, az, bx, bz, x0, z0, x1, z1) {
+  for (let k = 0; k <= 24; k++) { const t = k / 24, x = ax + (bx - ax) * t, z = az + (bz - az) * t; if (x > x0 && x < x1 && z > z0 && z < z1) return true; }
+  return false;
+}
 function objective() {
+  let o = objective0();
+  // heading somewhere on land while in a boat: sail back to the pier first
+  if (o && o.tgt && P.car && P.car.boat && !inSea(o.tgt.x, o.tgt.z, 0) && !onPier(o.tgt.x, o.tgt.z, 0) && dist(P.car, o.tgt) > 25) o = Object.assign({}, o, { tgt: PIER_END, via: true, text: o.text + ' (sail back to the pier first)' });
+  if (o && o.tgt && P.car && P.car.boat && segHitsBox(P.car.x, P.car.z, o.tgt.x, o.tgt.z, PIER.x0 - 1.5, PIER.z0 - 2, PIER.x1 + 1.5, PIER.z1 + 1.5)) {
+    const c = P.car, mid = (PIER.x0 + PIER.x1) / 2, sideOf = x => x > mid ? PIER.x1 + 7 : PIER.x0 - 7;
+    const v = c.z < PIER.z1 + 5 ? { x: sideOf(c.x), z: PIER.z1 + 10 } : { x: sideOf(o.tgt.x), z: PIER.z1 + 10 };
+    o = Object.assign({}, o, { tgt: v, via: true });
+  }
+  return o;
+}
+function objective0() {
   if (!M) {
     if (EV) return evObjective();
     if (RIDES.active && RIDES.fare) return RIDES.state === 'pickup' ? { text: 'Pick up the person waving 🙋', tgt: RIDES.fare, title: 'Good Neighbour Rides', ride: 1 } : { text: `Drive them to ${RIDES.destName}`, tgt: RIDES.dest, title: 'Good Neighbour Rides', ride: 1 };
@@ -603,7 +618,7 @@ function objective() {
   }
   const s = curStep(), title = M.def.title;
   if (s.dest) { for (const id of s.need || []) { const n = NPC[id]; if (!withPlayer(n)) return { text: `Go back for ${n.name}${P.car ? ' (stop beside them)' : ''}`, tgt: n, title }; } return { text: typeof s.text === 'function' ? s.text(M.data) : s.text, tgt: s.dest(), title }; }
-  if (s.many) { for (const id of s.need || []) { const n = NPC[id]; if (!withPlayer(n)) return { text: `Go back for ${n.name}${P.car ? ' (stop beside them)' : ''}`, tgt: n, title }; } let best = null, bd = 1e9; for (const n of s.many()) { const d = dist(n, P); if (d < bd) { bd = d; best = n; } } return { text: s.text(M.data), tgt: best, title }; }
+  if (s.many) { for (const id of s.need || []) { const n = NPC[id]; if (!withPlayer(n)) return { text: `Go back for ${n.name}${P.car ? ' (stop beside them)' : ''}`, tgt: n, title }; } if (s.boat && !(P.car && P.car.boat)) return { text: s.text(M.data), tgt: harbourBoat, title }; let best = null, bd = 1e9; for (const n of s.many()) { const d = dist(n, P); if (d < bd) { bd = d; best = n; } } return { text: s.text(M.data), tgt: best, title }; }
   if (s.custom) return { text: typeof s.text === 'function' ? s.text(M.data) : s.text, tgt: s.target(M.data), next: s.next && s.next(M.data), title };
   return { text: typeof s.text === 'function' ? s.text(M.data) : s.text, tgt: NPC[s.npc], title };
 }
@@ -735,7 +750,7 @@ const cam = { yaw: 0, pitch: 0.3, dist: 6, zoom: 1, lastDrag: -99, shake: 0, tx:
 
 /* ---------------- actions ---------------- */
 function enterCar(c) {
-  audio.door(); P.car = c; P.model.visible = false; halo.visible = false; c.m.add(headSpot); c.m.add(headSpot.target); audio.init();
+  audio.door(); P.car = c; P.model.visible = !!c.boat; halo.visible = false; c.m.add(headSpot); c.m.add(headSpot.target); audio.init();
   for (const n of npcs) if (n.follow && !n.carried && !n.noCar && dist(n, P) < 12) n.riding = true;
   cam.lastDrag = -99;
 }
@@ -748,7 +763,7 @@ function exitCar() {
     const c = P.car; let sp = boatExitSpot(c);
     if (!sp && (S.waterWalk || waterMission)) { const a = c.a + Math.PI / 2; sp = { x: c.x + Math.cos(a) * 2.2, z: c.z + Math.sin(a) * 2.2 }; P.faith = Math.max(P.faith, 60); toast('You step out onto the water… keep moving, eyes up! 🌊', 3500); }
     if (!sp) { toast('Sail to the pier or the beach to get out.', 2500); return; }
-    audio.door(); P.x = sp.x; P.z = sp.z; c.vx = c.vz = 0; P.speed = 0; P.car = null; P.model.visible = true; halo.visible = true;
+    audio.door(); P.x = sp.x; P.z = sp.z; c.vx = c.vz = 0; P.speed = 0; P.car = null; P.model.visible = true; P.model.userData.sit = false; halo.visible = true;
     let k = 0; for (const n of npcs) if (n.riding && !n.carried) { n.riding = false; const q = boatExitSpot(c) || sp; n.x = q.x + (k % 2) * 0.8; n.z = q.z + Math.floor(k / 2) * 0.8; n.model.userData.sit = false; n.swim = false; k++; }
     return;
   }
@@ -763,7 +778,7 @@ function candidate() {
   const s = curStep();
   if (s && s.act) { const a = s.act(M.data); if (a) return a; }
   if (P.car && P.car.boat && canFishHere() && !(s && s.many && s.boat)) return fishing.on ? { label: fishing.bite > 0 ? 'Reel in! 🎣' : 'Reel in', fn: reelIn } : { label: 'Fish 🎣', fn: startFishing };
-  if (P.car && P.car.boat && s && s.many && s.boat && Math.abs(P.speed) < 4) for (const n of s.many()) if (dist(n, P) < 5.5) return { label: s.label, fn: () => { s.do(n, M.data); if (s.done(M.data)) advance(); } };
+  if (P.car && P.car.boat && s && s.many && s.boat && Math.abs(P.speed) < 5.5) for (const n of s.many()) if (dist(n, P) < 7) return { label: s.label, fn: () => { s.do(n, M.data); if (s.done(M.data)) advance(); } };
   if (P.car) return Math.abs(P.speed) < (P.car.boat ? 3 : 7) ? (P.car.boat ? (boatExitSpot(P.car) || S.waterWalk || waterMission ? { label: boatExitSpot(P.car) ? 'Get out' : 'Step onto the water', fn: exitCar } : null) : { label: 'Exit car', fn: exitCar }) : null;
   if (s && s.npc) { const n = NPC[s.npc]; if (!n.follow && !n.hidden && dist(n, P) < 2.8) return { label: s.label, fn: () => { s.do(M.data); advance(); } }; }
   if (s && s.many && !s.boat && (s.need || []).every(id => withPlayer(NPC[id]))) for (const n of s.many()) if (dist(n, P) < 2.8) return { label: s.label, fn: () => { s.do(n, M.data); if (s.done(M.data)) advance(); } };
@@ -885,19 +900,33 @@ function boatBlocked(x, z, a, len) {
   for (const [f, l] of [[hl, 0], [-hl, 0], [0, 1.1], [0, -1.1], [hl * 0.5, 0.9], [hl * 0.5, -0.9]]) { const px = x + co * f - sn * l, pz = z + sn * f + co * l; if (!inSea(px, pz, 1) || onPier(px, pz, 0.6)) return true; }
   return false;
 }
+let lastObj = null;
 function updateBoat(c, dt, iv) {
   let fwd = c.vx * Math.cos(c.a) + c.vz * Math.sin(c.a), lat = -c.vx * Math.sin(c.a) + c.vz * Math.cos(c.a);
   const thr = -iv.y, storm = weather.rain;
-  if (thr > 0.05) fwd += 7 * thr * dt * Math.max(0.1, 1 - fwd / (has('self') ? 19 : 16)); else if (thr < -0.05) fwd = Math.max(-5, fwd - 6 * dt * -thr);
-  fwd -= fwd * (0.45 + (iv.brake ? 1.6 : 0)) * dt; lat *= Math.exp(-2.4 * dt);
-  c.steer += (iv.x - c.steer) * Math.min(1, dt * 4);
-  const turn = c.steer * 0.85 * clamp(Math.abs(fwd) / 5, 0.25, 1) * (fwd < -0.2 ? -1 : 1);
-  const na = c.a + turn * dt; if (!boatBlocked(c.x, c.z, na, c.len)) c.a = na;
+  // Gentle, easy-to-control boat: lower top speed, water drag that stops you when you let go,
+  // and an automatic slow-down near the current mission target so pickups are easy.
+  const tg = lastObj && lastObj.tgt && lastObj.tgt !== c && !lastObj.tgt.riding && !lastObj.wp && !lastObj.via ? lastObj.tgt : null, dT = tg ? Math.hypot(tg.x - c.x, tg.z - c.z) : 1e9;
+  const top = dT < 16 ? lerp(4.5, 9, clamp((dT - 6) / 10, 0, 1)) : (has('self') ? 12 : 10);
+  if (thr > 0.05) fwd += 5.2 * thr * dt * Math.max(0, 1 - fwd / top); else if (thr < -0.05) fwd = Math.max(-3.5, fwd - 5 * dt * -thr);
+  if (fwd > top) fwd = lerp(fwd, top, Math.min(1, dt * 2.5));
+  fwd -= fwd * ((thr > 0.05 ? 0.05 : 0.9) + (iv.brake ? 2.8 : 0)) * dt; if (Math.abs(fwd) < 0.05 && Math.abs(thr) < 0.05) fwd = 0;
+  lat *= Math.exp(-4.5 * dt);
+  c.steer += (iv.x - c.steer) * Math.min(1, dt * 6);
+  const turn = c.steer * 1.05 * clamp(Math.abs(fwd) / 4, 0.45, 1) * (fwd < -0.2 ? -1 : 1);
+  const na = c.a + turn * dt;
+  if (!boatBlocked(c.x, c.z, na, c.len)) c.a = na;
+  else if (Math.abs(turn) > 0.05) { // ease away from the pier or shore so the boat can still turn
+    for (let k = 0; k < 8; k++) { const ang = k / 8 * Math.PI * 2, nx = c.x + Math.cos(ang) * 0.12, nz = c.z + Math.sin(ang) * 0.12; if (!boatBlocked(nx, nz, na, c.len) && !boatBlocked(nx, nz, c.a, c.len)) { c.x = nx; c.z = nz; c.a = na; break; } }
+  }
   // storm pushes the boat around
-  const gust = storm * Math.sin(performance.now() / 1300) * 1.4;
+  const gust = storm * Math.sin(performance.now() / 1300) * 0.8;
   let vx = Math.cos(c.a) * fwd - Math.sin(c.a) * lat + gust * 0.6, vz = Math.sin(c.a) * fwd + Math.cos(c.a) * lat + gust * 0.3;
   const sp0 = Math.hypot(vx, vz);
-  if (!boatBlocked(c.x + vx * dt, c.z + vz * dt, c.a, c.len)) { c.x += vx * dt; c.z += vz * dt; } else { vx *= -0.3; vz *= -0.3; fwd *= -0.3; if (sp0 > 4) { audio.bump(); cam.shake = 0.4; } }
+  if (!boatBlocked(c.x + vx * dt, c.z + vz * dt, c.a, c.len)) { c.x += vx * dt; c.z += vz * dt; }
+  else if (sp0 < 7 && !boatBlocked(c.x + vx * dt, c.z, c.a, c.len)) { c.x += vx * dt; vz = 0; fwd *= 0.97; } // glide along the pier or shore
+  else if (sp0 < 7 && !boatBlocked(c.x, c.z + vz * dt, c.a, c.len)) { c.z += vz * dt; vx = 0; fwd *= 0.97; }
+  else { vx *= -0.3; vz *= -0.3; fwd *= -0.3; if (sp0 > 4) { audio.bump(); cam.shake = 0.4; } }
   c.vx = vx; c.vz = vz; P.speed = fwd; P.x = c.x; P.z = c.z; P.a = c.a;
   c.roll += (clamp(-c.steer * Math.abs(fwd) * 0.012, -0.12, 0.12) - c.roll) * Math.min(1, dt * 3);
   c.pitch += (clamp(fwd * 0.004, -0.02, 0.06) - c.pitch) * Math.min(1, dt * 3);
@@ -1014,7 +1043,7 @@ function updateNPCs(dt) {
       if (n.riding) { n.x = P.x; n.z = P.z; continue; }
       const tgt = P.car || P, d = dist(n, tgt);
       if (P.car && n.noCar) { n.mv = 0; continue; }
-      if (P.car && d < 5.5 && Math.abs(P.speed) < 2) { n.riding = true; toast(n.name + ' got in the car.', 1500); audio.pickup(); continue; }
+      if (P.car && d < (P.car.boat ? 8 : 5.5) && Math.abs(P.speed) < 2.5) { n.riding = true; toast(n.name + (P.car.boat ? ' climbed into the boat.' : ' got in the car.'), 1500); audio.pickup(); continue; }
       if (d > (P.car ? 2 : 2.2)) {
         n.a = Math.atan2(tgt.z - n.z, tgt.x - n.x);
         const sp = n.speed * (d > 6 && !P.car ? 1.3 : 1);
@@ -1065,7 +1094,7 @@ function updateMissions(dt) {
   }
   const s = curStep();
   M.el += dt; if (M.timer != null) { M.timer -= dt; if (M.timer <= 0) { failMission(); return; } }
-  if (s.dest) { const dd = s.dest(); if (dist(P, dd) < (P.car ? 8 : 4.5) && (s.need || []).every(id => withPlayer(NPC[id]))) { s.arrive(M.data); advance(); } }
+  if (s.dest) { const dd = s.dest(); if (dist(P, dd) < (P.car ? (P.car.boat ? 13 : 8) : 4.5) && (s.need || []).every(id => withPlayer(NPC[id]))) { s.arrive(M.data); advance(); } }
   if (s.custom && s.check(M.data)) advance();
 }
 function offer(m) {
@@ -1128,6 +1157,8 @@ function syncVisuals(dt, t) {
   const vd = Q.view, near = (o, r = vd) => Math.abs(o.x - P.x) < r && Math.abs(o.z - P.z) < r;
   // player
   if (!P.car) { const dip = P.onWater ? -Math.pow(1 - P.faith / 100, 2) * 1.3 - sinkT * 0.8 + 0.06 : 0; P.model.position.set(P.x, P.y + 0.18 + dip, P.z); P.model.rotation.y = -P.a; animatePerson(P.model, P.y > 0 ? 0 : P.speed, dt); halo.position.set(P.x, 0.22, P.z); }
+  // in a boat the player sits at the stern, holding the tiller
+  if (P.car && P.car.boat) { const c = P.car, co = Math.cos(c.a), sn = Math.sin(c.a); P.model.visible = true; P.model.position.set(c.x - co * 2.05, c.m.position.y + 0.25, c.z - sn * 2.05); P.model.rotation.y = -c.a; P.model.userData.sit = true; animatePerson(P.model, 0, dt); }
   // cars
   const hl = night * 3.2;
   for (const c of cars) {
@@ -1165,7 +1196,7 @@ function syncVisuals(dt, t) {
   const showGiver = !M && playing; const boatRiders = npcs.filter(n => n.riding && !n.hidden);
   for (const n of npcs) {
     if (n.riding && P.car && P.car.boat && !n.hidden) {
-      const c = P.car, k = boatRiders.indexOf(n), seat = [[-1.9, 0], [0.6, 0.5], [0.6, -0.5], [1.6, 0]][k % 4], co = Math.cos(c.a), sn = Math.sin(c.a);
+      const c = P.car, k = boatRiders.indexOf(n), seat = [[0.05, 0.5], [0.05, -0.5], [1.55, 0.35], [1.55, -0.35]][k % 4], co = Math.cos(c.a), sn = Math.sin(c.a);
       n.model.visible = true; n.model.position.set(c.x + co * seat[0] - sn * seat[1], c.m.position.y + 0.25, c.z + sn * seat[0] + co * seat[1]); n.model.rotation.y = -c.a; n.model.userData.sit = true; animatePerson(n.model, 0, dt); n.bubble.visible = false; continue;
     }
     if (n.swim && !n.hidden) { n.model.visible = near(n); n.model.position.set(n.x, -1.12 + waveY(n.x, n.z, t, weather.rain), n.z); n.model.rotation.y = -n.a + Math.sin(t * 2) * 0.3; n.model.userData.wave = true; animatePerson(n.model, 0, dt); if (Math.random() < dt * 3) SEAW.foam(n.x, n.z, 0.3, 1.2, 1); n.bubble.visible = true; if (n.bubble.userData.e !== '🛟') { setBubble(n.bubble, '🛟', '#bde0fe'); n.bubble.userData.e = '🛟'; } n.bubble.position.y = 3 + Math.sin(t * 3) * 0.12; continue; }
@@ -1187,7 +1218,7 @@ function syncVisuals(dt, t) {
   if (RIDES.fare && RIDES.state === 'pickup') { const f = RIDES.fare; f.model.position.set(f.x, 0.18, f.z); f.model.rotation.y = -f.a; f.model.userData.wave = true; animatePerson(f.model, 0, dt); }
   // markers
   for (const m of MISSIONS) { const b = giverBeams[m.id], g = NPC[m.giver]; b.visible = showGiver && !done.has(m.id); if (b.visible) { b.position.set(g.x, 0, g.z); b.userData.ring.scale.setScalar(1 + Math.sin(t * 4) * 0.08); b.userData.cyl.material.opacity = clamp((dist(g, P) - 5) / 25, 0.06, 1); } }
-  const ob = playing ? objective() : null;
+  const ob = playing ? objective() : null; lastObj = ob;
   objBeam.visible = !!(ob && ob.tgt && !ob.ride && !ob.tgt.zone); nextBeam.visible = !!(ob && ob.next);
   rideBeam.visible = !!(ob && ob.tgt && ob.ride);
   if (objBeam.visible) { objBeam.userData.cyl.material.opacity = clamp((dist(ob.tgt, P) - 5) / 25, 0.06, 1); objBeam.position.set(ob.tgt.x, 0, ob.tgt.z); objBeam.userData.ring.scale.setScalar(1 + Math.sin(t * 5) * 0.1); }
@@ -1241,11 +1272,11 @@ function updateCamera(dt) {
   cam.tx = lerp(cam.tx, tgt.x, Math.min(1, dt * 12)); cam.tz = lerp(cam.tz, tgt.z, Math.min(1, dt * 12)); cam.ty = lerp(cam.ty, tgt.y, Math.min(1, dt * 8));
   const now = performance.now() / 1000, sp = Math.abs(P.speed);
   if (now - cam.lastDrag > 1.6) {
-    if (P.car && sp > 1.5) { const ha = P.speed >= 0 ? P.car.a : P.car.a; cam.yaw += angDiff(ha, cam.yaw) * Math.min(1, dt * 2.6); cam.pitch = lerp(cam.pitch, 0.26, dt * 1.5); }
+    if (P.car && sp > 1.5) { const ha = P.car.a; cam.yaw += angDiff(ha, cam.yaw) * Math.min(1, dt * (P.car.boat ? 1.6 : 2.6)); cam.pitch = lerp(cam.pitch, P.car.boat ? 0.34 : 0.26, dt * 1.5); }
     else if (!P.car && kbMove && now - cam.lastDrag > 1.2) cam.yaw += angDiff(P.a, cam.yaw) * Math.min(1, dt * 4);
     else if (!P.car && sp > 0.5 && now - cam.lastDrag > 3) cam.yaw += angDiff(P.a, cam.yaw) * Math.min(1, dt * 0.8);
   }
-  const want = (P.car ? 9.5 + Math.min(5, sp * 0.15) : 5.6) * cam.zoom;
+  const want = (P.car ? (P.car.boat ? 11 : 9.5) + Math.min(5, sp * 0.15) : 5.6) * cam.zoom;
   cam.dist = lerp(cam.dist, want, Math.min(1, dt * 3));
   // keep camera out of buildings
   let d = cam.dist; const cp = Math.cos(cam.pitch), spch = Math.sin(cam.pitch);
@@ -1254,7 +1285,7 @@ function updateCamera(dt) {
   camera.position.set(cam.tx - Math.cos(cam.yaw) * cp * d + (Math.random() - 0.5) * sh * 0.4, cam.ty + spch * d + (Math.random() - 0.5) * sh * 0.4, cam.tz - Math.sin(cam.yaw) * cp * d);
   if (cam.intro > 0) { cam.intro -= dt; const k = 1 - Math.max(0, cam.intro) / 1.8, e = k * k * (3 - 2 * k); camWant.copy(camera.position); camera.position.lerpVectors(cam.introFrom, camWant, e); }
   camera.lookAt(cam.tx, cam.ty + (P.car ? 0.4 : 0.1), cam.tz);
-  const fov = (settings.fov || 62) + (P.car ? Math.min(14, sp * 0.45) : 0);
+  const fov = (settings.fov || 62) + (P.car ? Math.min(P.car.boat ? 5 : 14, sp * 0.45) : 0);
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = lerp(camera.fov, fov, dt * 3); camera.updateProjectionMatrix(); }
 }
 
